@@ -1,4 +1,4 @@
-//! 设置、通知队列与岛仔表情。
+//! 设置、通知队列与灵屿表情。
 use crate::settings_theme::color as settings_color;
 use crate::app::{App, Cmd, Env, NotificationSound, Phase, HUD_TRACK_W, HUD_TRACK_X, HUD_W};
 use crate::paint::{Card, H};
@@ -125,7 +125,7 @@ fn bluetooth_hud_status(status:&str)->&str {
 fn reminder_module(title:&str)->Option<usize> {
     use crate::app::*;
     match title {
-        "岛仔已暂停音乐功能"=>Some(MUSIC_PAGE),
+        "灵屿已暂停音乐功能"=>Some(MUSIC_PAGE),
         "专注计时"=>Some(FOCUS_PAGE),
         "喝水时间到了"|SIT_TITLE|"今日饮水目标达成"=>Some(WATER_PAGE),
         "待办到时间了"=>Some(TODO_PAGE),
@@ -284,7 +284,7 @@ impl App {
             "已切换电池供电"=>crate::tr!("已切换电池供电", "On Battery"),
             "蓝牙设备"=>crate::tr!("蓝牙设备", "Bluetooth Device"),
             "电量偏低"=>crate::tr!("电量偏低", "Low Battery"),
-            "岛仔已暂停音乐功能"=>crate::tr!("岛仔已暂停音乐功能", "Daozai Paused Music Controls"),
+            "灵屿已暂停音乐功能"=>crate::tr!("灵屿已暂停音乐功能", "LumiIsle Paused Music Controls"),
             "专注计时"=>crate::tr!("专注计时", "Focus Timer"),
             "喝水时间到了"=>crate::tr!("喝水时间到了", "Time to Hydrate"),
             crate::app::SIT_TITLE=>crate::tr!("该起来活动了", "Time to Stand Up"),
@@ -398,16 +398,16 @@ impl App {
             ui.separator();
             ui.label(egui::RichText::new(crate::tr!("接入后可以这样问 AI", "Try asking the AI")).strong());
             ui.label(crate::tr!(
-                "写入待办 · “把会议纪要里的行动项加到岛仔待办”",
-                "Add tasks · “Add the action items from these meeting notes to Daozai”"
+                "写入待办 · “把会议纪要里的行动项加到灵屿待办”",
+                "Add tasks · “Add the action items from these meeting notes to LumiIsle”"
             ));
             ui.label(crate::tr!(
                 "到点提醒 · “明天下午 3 点提醒我交周报”",
                 "Scheduled reminders · “Remind me to send the weekly report tomorrow at 3 PM”"
             ));
             ui.label(crate::tr!(
-                "查询日程 · “查一下岛仔里今天有哪些日程”",
-                "Calendar · “What’s on my Daozai calendar today?”"
+                "查询日程 · “查一下灵屿里今天有哪些日程”",
+                "Calendar · “What’s on my LumiIsle calendar today?”"
             ));
             ui.label(crate::tr!(
                 "专注计时 · “开始 25 分钟专注”或“暂停计时”",
@@ -433,20 +433,20 @@ impl App {
             });
             settings_hint(ui, match client {
                 Client::WorkBuddy => crate::tr!(
-                    "在 WorkBuddy 的「插件 → MCP 服务器 → 配置 MCP」中添加 daozai，使用时保持岛仔运行。",
-                    "Add daozai under WorkBuddy’s Plugins → MCP Servers → Configure MCP. Keep Daozai running."
+                    "在 WorkBuddy 的「插件 → MCP 服务器 → 配置 MCP」中添加 daozai，使用时保持灵屿运行。",
+                    "Add daozai under WorkBuddy’s Plugins → MCP Servers → Configure MCP. Keep LumiIsle running."
                 ),
                 Client::Qoder => crate::tr!(
-                    "在 Qoder IDE 的「设置 → MCP → 我的服务」中添加 daozai，使用时保持岛仔运行。",
-                    "Add daozai under Qoder IDE’s Settings → MCP → My Servers. Keep Daozai running."
+                    "在 Qoder IDE 的「设置 → MCP → 我的服务」中添加 daozai，使用时保持灵屿运行。",
+                    "Add daozai under Qoder IDE’s Settings → MCP → My Servers. Keep LumiIsle running."
                 ),
                 Client::Codex => crate::tr!(
-                    "把配置加到 Codex 的 config.toml，使用时保持岛仔运行。",
-                    "Add this to Codex’s config.toml. Keep Daozai running while you use it."
+                    "把配置加到 Codex 的 config.toml，使用时保持灵屿运行。",
+                    "Add this to Codex’s config.toml. Keep LumiIsle running while you use it."
                 ),
                 Client::Generic => crate::tr!(
-                    "把配置加到本机客户端的 MCP 设置，使用时保持岛仔运行。",
-                    "Add this to your local client’s MCP settings. Keep Daozai running while you use it."
+                    "把配置加到本机客户端的 MCP 设置，使用时保持灵屿运行。",
+                    "Add this to your local client’s MCP settings. Keep LumiIsle running while you use it."
                 ),
             });
             if self.settings.mcp.enabled() {
@@ -732,7 +732,7 @@ impl App {
         if crate::messenger::suppresses_toast(&app,&id,crate::messenger::toast_suppression(&self.settings)){return;}
         let client=crate::app::Messenger::from_notification_id(&id).filter(|client|client.adapter().capture==crate::messenger::Capture::SystemToast);
         let id=client.map(|client|client.adapter().notification_id.to_string()).unwrap_or(id);
-        // 岛仔自己发出的系统提醒会被通知中心回传；已在历史里的同一内容不再入队，避免重复显示。
+        // 灵屿自己发出的系统提醒会被通知中心回传；已在历史里的同一内容不再入队，避免重复显示。
         if crate::messenger::Messenger::from_notification_id(&id).is_none() &&
             self.history.iter().any(|a|format!("{} · {}",a.title,a.body)==body
                 || crate::locale::is_english() && format!("{} · {}",a.display_title(),a.display_body())==body){return;}
@@ -1427,7 +1427,7 @@ impl App {
             0=>{
                 let choices=[(crate::tr!("吉祥物", "Mascot"),self.settings.pet),(crate::tr!("极简刘海", "Minimal Mode"),self.settings.minimal),(crate::tr!("系统提示", "System Alerts"),self.settings.system_hud),(crate::tr!("全屏隐藏", "Hide in Full Screen"),self.settings.hide_fullscreen)];
                 for (i,(name,on)) in choices.iter().enumerate(){let x=42.0+(i%2) as f32*169.0;let y=57.0+(i/2) as f32*27.0;let text=format!("{}  {}",name,if *on{crate::tr!("开", "On")}else{crate::tr!("关", "Off")});if setting_button(c,x,y,158.0,&text,*on,&format!("general-{i}")){match i{0=>self.set_pet(!self.settings.pet),1=>self.set_minimal(!self.settings.minimal),2=>self.settings.system_hud=!self.settings.system_hud,_=>self.settings.hide_fullscreen=!self.settings.hide_fullscreen}}}
-                c.text(42.0,116.0,crate::tr!("岛仔收起时常驻；极简模式保留细线", "Minimal mode shows a thin line when collapsed."),10.5,W::Regular,theme::GRAY,H::Left);
+                c.text(42.0,116.0,crate::tr!("灵屿收起时常驻；极简模式保留细线", "Minimal mode shows a thin line when collapsed."),10.5,W::Regular,theme::GRAY,H::Left);
             }
             1 if self.health_time=>self.health_time_page(c),
             1=>{
@@ -1772,7 +1772,7 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
         let image = match snapshot {
             Some(data) => egui::Image::from_bytes(format!("bytes://supporters/wall-{}.webp", data.version), data.wall.clone()),
             None => egui::Image::new(egui::include_image!("../assets/support/wall.webp")),
-        }.fit_to_original_size(1.0).max_width(ui.available_width()).alt_text(crate::tr!("岛仔感谢墙", "Daozai supporters"));
+        }.fit_to_original_size(1.0).max_width(ui.available_width()).alt_text(crate::tr!("灵屿感谢墙", "LumiIsle supporters"));
         add_support_image(ui, image, SUPPORT_WALL_URI);
         return;
     }
@@ -1791,7 +1791,7 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
                 ui.allocate_ui_with_layout(egui::vec2(text_width,64.0),egui::Layout::top_down(egui::Align::Min).with_main_align(egui::Align::Center),|ui|{
                     ui.set_max_width(text_width);
                     ui.label(egui::RichText::new(crate::tr!("请小唐喝杯咖啡", "Buy Xiaotang a coffee")).size(19.0).strong());
-                    ui.add(egui::Label::new(crate::tr!("岛仔陪你认真生活，你的支持，陪小唐把它慢慢做好。", "Your support helps Xiaotang keep improving Daozai.")).wrap());
+                    ui.add(egui::Label::new(crate::tr!("灵屿陪你认真生活，你的支持，陪小唐把它慢慢做好。", "Your support helps Xiaotang keep improving LumiIsle.")).wrap());
                 });
                 ui.add(egui::Image::new(egui::include_image!("../assets/support/daozai-coffee.svg")).fit_to_exact_size(egui::vec2(image_width,62.5)));
             });
@@ -1834,13 +1834,13 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
         ui.add_space(4.0);
         ui.separator();
         let count = snapshot.map_or(BUNDLED_SUPPORTERS, |data| data.count);
-        ui.label(crate::tr!("已有 {count} 位朋友请岛仔喝过咖啡", "{count} people have supported Daozai";));
+        ui.label(crate::tr!("已有 {count} 位朋友请灵屿喝过咖啡", "{count} people have supported LumiIsle";));
         let view_wall = ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(crate::tr!("最近支持", "Recent Supporters")).size(11.0).weak());
             let image = match snapshot {
                 Some(data) => egui::Image::from_bytes(format!("bytes://supporters/recent-{}.webp", data.version), data.recent.clone()),
                 None => egui::Image::new(egui::include_image!("../assets/support/recent.webp")),
-            }.max_size(egui::vec2(190.0, 29.0)).alt_text(crate::tr!("最近支持的朋友", "Recent Daozai supporters"));
+            }.max_size(egui::vec2(190.0, 29.0)).alt_text(crate::tr!("最近支持的朋友", "Recent LumiIsle supporters"));
             add_support_image(ui, image, SUPPORT_RECENT_URI);
             ui.link(crate::tr!("查看感谢墙 →", "View supporters →")).clicked()
         }).inner;
@@ -2068,7 +2068,7 @@ pub(crate) const SETTINGS_TAB_TIME_ISLAND: usize = 19;
 /// 第四列是这一项之前的分组标题。
 fn settings_groups()->[(&'static str,usize,usize,&'static str);16 + cfg!(feature="sdk-js") as usize] {
     [
-        (crate::tr!("通用", "General"),0,0,crate::tr!("岛仔", "Daozai")),
+        (crate::tr!("通用", "General"),0,0,crate::tr!("灵屿", "LumiIsle")),
         (crate::tr!("外观", "Appearance"),SETTINGS_TAB_APPEARANCE,SETTINGS_TAB_APPEARANCE,""),
         (crate::tr!("位置", "Position"),SETTINGS_TAB_POSITION,SETTINGS_TAB_POSITION,""),
         (crate::tr!("页面管理", "Pages"),SETTINGS_TAB_PAGES,SETTINGS_TAB_PAGES,""),
@@ -2236,7 +2236,7 @@ fn calendar_account_inputs(ui: &mut egui::Ui, form: &mut crate::app::CalendarFor
         ui.add_space(4.0);
         let mut steps = form.provider.guide();
         if tasks_only && form.provider == crate::calendar::Provider::Custom {
-            steps[2] = crate::tr!("岛仔会查找账号里支持同步的待办清单", "Daozai looks for task lists that can sync");
+            steps[2] = crate::tr!("灵屿会查找账号里支持同步的待办清单", "LumiIsle looks for task lists that can sync");
         }
         for(i,step)in steps.iter().enumerate(){
             ui.label(egui::RichText::new(format!("{}. {}",i+1,step)).size(12.0).color(settings_color(ctx,Color32::from_gray(200),Color32::from_gray(55))));
@@ -2508,7 +2508,7 @@ impl App {
         let id=Self::settings_viewport_id();
         let focus_requested=std::mem::take(&mut self.settings_focus_requested);
         let opening=self.window_layout().open();
-        ctx.show_viewport_immediate(id,egui::ViewportBuilder::default().with_title(crate::tr!("岛仔设置", "Daozai Settings")).with_icon(theme::app_icon()).with_inner_size([690.0,560.0]).with_min_inner_size([600.0,450.0]).with_visible(false).with_active(false).with_window_level(egui::WindowLevel::Normal),|ctx,_|{
+        ctx.show_viewport_immediate(id,egui::ViewportBuilder::default().with_title(crate::tr!("灵屿设置", "LumiIsle Settings")).with_icon(theme::app_icon()).with_inner_size([690.0,560.0]).with_min_inner_size([600.0,450.0]).with_visible(false).with_active(false).with_window_level(egui::WindowLevel::Normal),|ctx,_|{
             let restored=opening && self.window_layout().restore(ctx);
             if !restored{self.window_layout().observe(ctx);}
             let dark=self.settings.settings_theme.dark(crate::settings_theme::system_dark(ctx));
@@ -2958,8 +2958,8 @@ impl App {
                             settings_card(ui, |ui| {
                                 let enabled = self.settings.island_hotkey_enabled;
                                 let mut requested = enabled;
-                                setting_row(ui, crate::tr!("呼出岛仔", "Open Daozai"),
-                                    crate::tr!("鼠标进入岛仔后，移开自动收起。", "After the pointer enters Daozai, moving it away collapses the island."),
+                                setting_row(ui, crate::tr!("呼出灵屿", "Open LumiIsle"),
+                                    crate::tr!("鼠标进入灵屿后，移开自动收起。", "After the pointer enters LumiIsle, moving it away collapses the island."),
                                     &mut requested);
                                 let draft_id = ui.id().with("island-hotkey-draft");
                                 let mut key = ui.data(|data| data.get_temp::<String>(draft_id))
@@ -2989,7 +2989,7 @@ impl App {
                         #[cfg(windows)]
                         settings_card(ui, |ui| {
                             setting_row(ui, crate::tr!("鼠标穿透", "Mouse click-through"),
-                                crate::tr!("开启后，按住下方快捷键再点击，可操作岛仔下方的应用。", "Enable to hold the key below and click through to the app behind Daozai."),
+                                crate::tr!("开启后，按住下方快捷键再点击，可操作灵屿下方的应用。", "Enable to hold the key below and click through to the app behind LumiIsle."),
                                 &mut self.mouse_passthrough_enabled);
                             ui.separator();
                             let key = &mut self.settings.mouse_passthrough_key;
@@ -3048,9 +3048,9 @@ impl App {
                             setting_row(ui,crate::tr!("开机启动", "Start with Windows"),hint,&mut a);
                             if a!=enabled{self.pending.push(Cmd::SetAutostart(a));}
                             ui.separator();
-                            setting_row(ui,crate::tr!("全屏时隐藏", "Hide in Full Screen"),crate::tr!("全屏隐藏岛仔，健康提醒静默保留", "Hide Daozai during full-screen activity. Health alerts stay quiet."),&mut self.settings.hide_fullscreen);
+                            setting_row(ui,crate::tr!("全屏时隐藏", "Hide in Full Screen"),crate::tr!("全屏隐藏灵屿，健康提醒静默保留", "Hide LumiIsle during full-screen activity. Health alerts stay quiet."),&mut self.settings.hide_fullscreen);
                             ui.separator();
-                            setting_row(ui,crate::tr!("游戏全屏防误触", "Full-Screen Game Protection"),crate::tr!("识别到同屏全屏游戏时收起岛仔，鼠标经过也不会展开", "Keep Daozai closed while a full-screen game is active on this display."),&mut self.settings.fullscreen_game_guard);
+                            setting_row(ui,crate::tr!("游戏全屏防误触", "Full-Screen Game Protection"),crate::tr!("识别到同屏全屏游戏时收起灵屿，鼠标经过也不会展开", "Keep LumiIsle closed while a full-screen game is active on this display."),&mut self.settings.fullscreen_game_guard);
                             ui.separator();
                             #[cfg(windows)]
                             let supported = crate::native::Window::capture_exclusion_supported();
@@ -3062,16 +3062,16 @@ impl App {
                             let material_forced = false;
                             let mut enabled = self.settings.exclude_from_capture || material_forced;
                             ui.add_enabled_ui(supported && !material_forced, |ui| {
-                                setting_row(ui, crate::tr!("在截图和录屏中隐藏岛仔", "Hide Daozai from Screen Capture"), crate::tr!("桌面上照常显示，支持的截图和录屏工具会略过岛仔。", "Keep Daozai on your desktop while hiding it from supported capture tools."), &mut enabled);
+                                setting_row(ui, crate::tr!("在截图和录屏中隐藏灵屿", "Hide LumiIsle from Screen Capture"), crate::tr!("桌面上照常显示，支持的截图和录屏工具会略过灵屿。", "Keep LumiIsle on your desktop while hiding it from supported capture tools."), &mut enabled);
                             });
                             if material_forced {
-                                settings_hint(ui,crate::tr!("材质生效时需隐藏岛仔自身，才能读取它背后的画面。停用材质后恢复原设置。", "The material needs a capture of the desktop behind Daozai. Turning it off restores your original setting."));
+                                settings_hint(ui,crate::tr!("材质生效时需隐藏灵屿自身，才能读取它背后的画面。停用材质后恢复原设置。", "The material needs a capture of the desktop behind LumiIsle. Turning it off restores your original setting."));
                             } else if enabled != self.settings.exclude_from_capture {
                                 self.capture_exclusion_request = Some(enabled);
                                 self.capture_exclusion_error = None;
                             }
                             let error = self.capture_exclusion_error.as_deref()
-                                .or((!supported).then_some(crate::tr!("当前系统不支持在截图和录屏中隐藏岛仔。", "This version of Windows cannot hide Daozai from screen capture.")));
+                                .or((!supported).then_some(crate::tr!("当前系统不支持在截图和录屏中隐藏灵屿。", "This version of Windows cannot hide LumiIsle from screen capture.")));
                             if let Some(error) = error {
                                 ui.add(egui::Label::new(egui::RichText::new(error).size(11.5)
                                     .color(settings_color(ctx, Color32::from_rgb(238,181,91), Color32::from_rgb(139,88,12)))).wrap());
@@ -3096,7 +3096,7 @@ impl App {
                         settings_card(ui,|ui|{
                             settings_advanced(ui,"settings-general-advanced",|ui|{
                                 let before=self.settings.render_compat;
-                                setting_row(ui,crate::tr!("兼容渲染（Direct3D 12）", "Compatibility Rendering (Direct3D 12)"),crate::tr!("出现黑框、闪烁或打开设置后崩溃时开启；切换后重启岛仔生效", "Enable if you see black borders, flicker, or crashes when opening settings. Restart Daozai to apply."),&mut self.settings.render_compat);
+                                setting_row(ui,crate::tr!("兼容渲染（Direct3D 12）", "Compatibility Rendering (Direct3D 12)"),crate::tr!("出现黑框、闪烁或打开设置后崩溃时开启；切换后重启灵屿生效", "Enable if you see black borders, flicker, or crashes when opening settings. Restart LumiIsle to apply."),&mut self.settings.render_compat);
                                 // 手动关闭后不再显示自动切换的原因；再次开启视为手动开启。
                                 if before!=self.settings.render_compat {self.settings.render_compat_reason.clear();crate::renderer::clear_vulkan_preference();}
                                 if !self.settings.render_compat_reason.is_empty() {settings_hint(ui,&self.settings.render_compat_reason);}
@@ -3107,7 +3107,7 @@ impl App {
                             let needs_restart = needs_restart && self.effective_skin() != crate::model::Skin::GlassLens;
                             if needs_restart {
                                 ui.horizontal(|ui|{
-                                    ui.label(egui::RichText::new(crate::tr!("兼容渲染重启岛仔后生效", "Restart Daozai to apply compatibility rendering.")).size(12.0).color(Color32::from_rgb(230,150,40)));
+                                    ui.label(egui::RichText::new(crate::tr!("兼容渲染重启灵屿后生效", "Restart LumiIsle to apply compatibility rendering.")).size(12.0).color(Color32::from_rgb(230,150,40)));
                                     if ui.button(crate::tr!("立即重启", "Restart Now")).clicked(){self.pending.push(Cmd::RestartApp);}
                                 });
                             }
@@ -3137,8 +3137,8 @@ impl App {
                                 }
                                 if lens {
                                     settings_hint(ui,crate::tr!(
-                                        "折射使用 Direct3D 12，切换时可能重启岛仔。生效时岛仔会从截图和录屏中隐藏。",
-                                        "Refraction uses Direct3D 12 and may restart Daozai. Daozai is hidden from screenshots and recordings while refraction is active."
+                                        "折射使用 Direct3D 12，切换时可能重启灵屿。生效时灵屿会从截图和录屏中隐藏。",
+                                        "Refraction uses Direct3D 12 and may restart LumiIsle. LumiIsle is hidden from screenshots and recordings while refraction is active."
                                     ));
                                 }
                             }
@@ -3181,7 +3181,7 @@ impl App {
                             if minimal!=self.settings.minimal {self.set_minimal(minimal);}
                             ui.separator();
                             let mut pet=self.settings.pet;
-                            setting_row(ui,crate::tr!("岛仔吉祥物", "Daozai Mascot"),crate::tr!("收起时常驻，播放音乐时一起唱歌", "Show the mascot when collapsed and animate it during music playback"),&mut pet);
+                            setting_row(ui,crate::tr!("灵屿吉祥物", "LumiIsle Mascot"),crate::tr!("收起时常驻，播放音乐时一起唱歌", "Show the mascot when collapsed and animate it during music playback"),&mut pet);
                             if pet!=self.settings.pet {self.set_pet(pet);}
                             if crate::app::test_scenes_enabled() {crate::pet::preview::settings(ui);}
                             #[cfg(feature="sdk-js")]
@@ -3239,7 +3239,7 @@ impl App {
                             setting_row(ui,crate::tr!("顶栏适配", "Top Bar"),crate::tr!("顶部有菜单栏或任务栏时使用", "Use when a menu bar or taskbar is docked at the top"),&mut self.settings.avoid_top_bar);
                             if self.settings.avoid_top_bar {
                                 settings_control_row_right(ui,crate::tr!("显示方式", "Placement"),|ui|{
-                                    settings_segmented(ui,&mut self.settings.top_bar_on_top,&[(false,crate::tr!("避开顶栏", "Below Top Bar")),(true,crate::tr!("岛仔置顶", "Above Top Bar"))],90.0);
+                                    settings_segmented(ui,&mut self.settings.top_bar_on_top,&[(false,crate::tr!("避开顶栏", "Below Top Bar")),(true,crate::tr!("灵屿置顶", "Above Top Bar"))],90.0);
                                 });
                                 if self.settings.top_bar_on_top {
                                     settings_hint(ui,crate::tr!("岛体显示在顶栏上方。", "The island appears above the top bar."));
@@ -3247,7 +3247,7 @@ impl App {
                                     let reserved=crate::display_layout::selected(&self.displays,&self.settings.display_id).map_or(0,|d|{
                                         let b=crate::display_layout::placement_bounds(d,true);(b.top-d.bounds.top).max(0)
                                     });
-                                    settings_hint(ui,&if reserved>0 {crate::tr!("已检测到顶栏，岛体下移 {reserved} 像素。", "Top bar detected. The island moved down {reserved} pixels.";)}else{crate::tr!("未检测到顶栏；没有向系统登记的顶栏可尝试“岛仔置顶”。", "No top bar detected. Choose Above Top Bar for bars Windows does not detect.").to_string()});
+                                    settings_hint(ui,&if reserved>0 {crate::tr!("已检测到顶栏，岛体下移 {reserved} 像素。", "Top bar detected. The island moved down {reserved} pixels.";)}else{crate::tr!("未检测到顶栏；没有向系统登记的顶栏可尝试“灵屿置顶”。", "No top bar detected. Choose Above Top Bar for bars Windows does not detect.").to_string()});
                                 }
                             }
                         });
@@ -3420,7 +3420,7 @@ impl App {
                                         if self.settings.wechat_wake_method==WechatWakeMethod::Shortcut {
                                             shortcut_control(ui, &mut self.settings.wechat_wake_shortcut, "Ctrl+Alt+W",
                                                 Some(crate::tr!("清除微信组合键", "Clear WeChat shortcut")));
-                                            settings_hint(ui,crate::tr!("先在岛仔录入组合键，再到微信「设置 → 快捷键」，把「显示/隐藏窗口」设成同一组键。如果微信已占用这组键，请在岛仔点「手动输入」。", "Record the shortcut in Daozai first, then set the same keys for Show/Hide Window in WeChat Settings → Shortcuts. If WeChat already uses those keys, choose Enter manually in Daozai."));
+                                            settings_hint(ui,crate::tr!("先在灵屿录入组合键，再到微信「设置 → 快捷键」，把「显示/隐藏窗口」设成同一组键。如果微信已占用这组键，请在灵屿点「手动输入」。", "Record the shortcut in LumiIsle first, then set the same keys for Show/Hide Window in WeChat Settings → Shortcuts. If WeChat already uses those keys, choose Enter manually in LumiIsle."));
                                             if !self.settings.wechat_wake_shortcut.trim().is_empty() && KeyCombination::parse(&self.settings.wechat_wake_shortcut).is_none() {
                                                 ui.add(egui::Label::new(egui::RichText::new(crate::tr!("当前使用系统托盘。组合键需用 Ctrl、Alt 或 Shift 搭配字母、数字、空格或 F1–F12。", "Using the system tray. Use Ctrl, Alt, or Shift with a letter, number, Space, or F1–F12.")).size(11.5).color(Color32::from_rgb(230,150,40))).wrap());
                                             }
@@ -3506,7 +3506,7 @@ impl App {
                             ui.separator();
                             let sync_before=self.settings.mail_sync_operations;
                             ui.add_enabled_ui(self.mail.manage.pending.is_empty(),|ui|{
-                                setting_row(ui,crate::tr!("同步邮件操作到邮箱", "Sync Mail Changes"),crate::tr!("已读、删除和恢复同步到邮箱；关闭时只整理岛仔里的记录，切换不会补交之前的操作", "Sync read, delete, and restore actions to your mail server. Changes made while this setting is off stay in Daozai."),&mut self.settings.mail_sync_operations);
+                                setting_row(ui,crate::tr!("同步邮件操作到邮箱", "Sync Mail Changes"),crate::tr!("已读、删除和恢复同步到邮箱；关闭时只整理灵屿里的记录，切换不会补交之前的操作", "Sync read, delete, and restore actions to your mail server. Changes made while this setting is off stay in LumiIsle."),&mut self.settings.mail_sync_operations);
                             });
                             if sync_before!=self.settings.mail_sync_operations{self.mail_manage_mode_changed();}
                             ui.separator();
@@ -3796,7 +3796,7 @@ impl App {
                         }
                     }
                     _=>{
-                        settings_label(ui,crate::tr!("岛仔 Daozai", "Daozai"));
+                        settings_label(ui,crate::tr!("灵屿 LumiIsle", "LumiIsle"));
                         settings_card(ui,|ui|{
                             ui.horizontal(|ui|{
                                 ui.label(egui::RichText::new(crate::tr!("版本 {}", "Version {}";env!("CARGO_PKG_VERSION"))).size(13.0));
@@ -3806,7 +3806,7 @@ impl App {
                                 if toggle.changed() {
                                     self.updates.set_auto_update(self.settings.auto_update);
                                 }
-                                toggle.on_hover_text(crate::tr!("后台下载，从托盘退出岛仔时安装，下次打开即生效。", "Download updates in the background and install when you quit from the tray."))
+                                toggle.on_hover_text(crate::tr!("后台下载，从托盘退出灵屿时安装，下次打开即生效。", "Download updates in the background and install when you quit from the tray."))
                                     .on_disabled_hover_text(crate::tr!("自动更新仅在 Windows 正式版中可用。", "Automatic updates are available in Windows release builds."));
                                 ui.vertical(|ui|self.updates.ui(ui));
                             });
@@ -3815,7 +3815,7 @@ impl App {
                                 if ui.button(crate::tr!("打开本地数据目录", "Open Data Folder")).clicked(){self.pending.push(Cmd::Open(crate::model::config_dir()));}
                                 if ui.button(crate::tr!("收集诊断", "Collect Diagnostics")).clicked(){
                                     // 另起 `daozai.exe --collect-diagnostics`：在新窗口里收集，诊断包保存到桌面并自动选中。
-                                    if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从开始菜单打开「收集岛仔诊断」", "Could not open diagnostics. Launch Daozai Diagnostics from the Start menu."));}
+                                    if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从开始菜单打开「收集灵屿诊断」", "Could not open diagnostics. Launch LumiIsle Diagnostics from the Start menu."));}
                                 }
                                 ui.label(egui::RichText::new(crate::tr!("设备图标：Solar Icons · 480 Design", "Device icons: Solar Icons · 480 Design")).size(11.0).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(105))));
                                 ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");

@@ -211,7 +211,7 @@ fn bounded_read(input: impl Read, limit: usize) -> Option<Vec<u8>> {
 }
 
 fn fetch(agent: &ureq::Agent, url: &str, limit: usize) -> Option<Vec<u8>> {
-    let response = agent.get(url).set("User-Agent", concat!("Daozai/", env!("CARGO_PKG_VERSION"))).call().ok()?;
+    let response = agent.get(url).set("User-Agent", concat!("LumiIsle/", env!("CARGO_PKG_VERSION"))).call().ok()?;
     if response.status() != 200 { return None; }
     bounded_read(response.into_reader(), limit)
 }

@@ -1,7 +1,7 @@
 //! 系统托盘、右键菜单与开机启动。
 //!
 //! 托盘行为：
-//! - `uID=1`，`uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP`，回调 `WM_APP+9`，提示 `岛仔`；
+//! - `uID=1`，`uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP`，回调 `WM_APP+9`，提示 `灵屿`；
 //! - 图标取 exe 内 `RT_GROUP_ICON #1`，按 `SM_CXSMICON` 走 `LoadImageW`；
 //! - 左键、右键都弹同一个菜单，没有双击分支；
 //! - 菜单固定中文，含设置入口，前三项每次打开现算勾选态；
@@ -52,7 +52,7 @@ const CMD_SETTINGS:u32=6;
 const TIMER_MENU: usize = 12;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const RUN_VALUE: PCWSTR = w!("Daozai");
+const RUN_VALUE: PCWSTR = w!("LumiIsle");
 const STARTUP_APPROVED_RUN: PCWSTR =
     w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 const RUN_COMMAND_MAX: usize = 260;
@@ -66,7 +66,7 @@ pub struct State {
 
 /// 菜单顺序由项 ID 确定，显示文案跟随界面语言。
 fn labels() -> [&'static str; 6] {
-    [crate::tr!("开机启动", "Launch at startup"), crate::tr!("吉祥物", "Mascot"), crate::tr!("极简刘海", "Minimal notch"), crate::tr!("关于岛仔", "About Daozai"), crate::tr!("退出", "Quit"), crate::tr!("设置…", "Settings…")]
+    [crate::tr!("开机启动", "Launch at startup"), crate::tr!("吉祥物", "Mascot"), crate::tr!("极简刘海", "Minimal notch"), crate::tr!("关于灵屿", "About LumiIsle"), crate::tr!("退出", "Quit"), crate::tr!("设置…", "Settings…")]
 }
 
 struct Ctx {
@@ -115,7 +115,7 @@ fn load_resource_icon() -> Option<HICON> {
     }
 }
 
-/// 图标取不到时，直接解析内嵌的岛仔 ICO。
+/// 图标取不到时，直接解析内嵌的灵屿 ICO。
 fn load_embedded_icon() -> Option<HICON> {
     let ico: &[u8] = include_bytes!("../assets/daozai.ico");
     if ico.len() < 6 {
@@ -159,7 +159,7 @@ fn add_icon(hwnd: HWND, hicon: HICON) -> bool {
         hIcon: hicon,
         ..Default::default()
     };
-    fill_tip(&mut nid.szTip, "岛仔");
+    fill_tip(&mut nid.szTip, "灵屿");
     unsafe {
         if !Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {
             // explorer 里已有同名残留时，用 MODIFY 顶掉
@@ -232,11 +232,11 @@ fn menu_items(menu: HMENU) -> Vec<(String, bool, bool)> {
 
 fn about() {
     let text = wide(&crate::tr!(
-        "岛仔 {version}\n\nWindows 桌面灵动岛小助手\n退出请右键托盘图标，选择「退出」。",
-        "Daozai {version}\n\nA desktop island for Windows.\nTo quit, right-click the tray icon and select Quit.";
+        "灵屿 {version}\n\nWindows 桌面灵动岛小助手\n退出请右键托盘图标，选择「退出」。",
+        "LumiIsle {version}\n\nA desktop island for Windows.\nTo quit, right-click the tray icon and select Quit.";
         version=env!("CARGO_PKG_VERSION")
     ));
-    let title = wide(crate::tr!("关于岛仔", "About Daozai"));
+    let title = wide(crate::tr!("关于灵屿", "About LumiIsle"));
     unsafe {
         MessageBoxW(
             None,
@@ -420,7 +420,7 @@ impl Tray {
                 let hwnd = match CreateWindowExW(
                     WS_EX_TOOLWINDOW,
                     class,
-                    w!("岛仔托盘"),
+                    w!("灵屿托盘"),
                     WS_POPUP,
                     0,
                     0,
@@ -528,7 +528,7 @@ pub fn play_health_sound() {
     unsafe { let _ = PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT | SND_NOSTOP); }
 }
 
-/// 单实例：已有岛仔实例时返回 false。
+/// 单实例：已有灵屿实例时返回 false。
 pub fn single_instance() -> bool {
     unsafe {
         match CreateMutexW(None, false, MUTEX_NAME) {
@@ -653,7 +653,7 @@ mod tests {
             RegDeleteTreeW, KEY_ALL_ACCESS, REG_BINARY, REG_OPTION_VOLATILE,
         };
 
-        let name = wide(&format!("Software\\DaozaiAutostartTests-{}", std::process::id()));
+        let name = wide(&format!("Software\\LumiIsleAutostartTests-{}", std::process::id()));
         let name = PCWSTR(name.as_ptr());
         let create = |parent, path| {
             let mut key = HKEY::default();
@@ -734,7 +734,7 @@ mod tests {
             assert_eq!(items.len(), 7, "6 项 + 1 分隔线");
             assert!(items[3].2, "第 4 项是分隔线");
             let texts: Vec<_> = items.iter().filter(|i| !i.2).map(|i| i.0.as_str()).collect();
-            assert_eq!(texts, ["开机启动", "吉祥物", "极简刘海", "设置…", "关于岛仔", "退出"]);
+            assert_eq!(texts, ["开机启动", "吉祥物", "极简刘海", "设置…", "关于灵屿", "退出"]);
             assert_eq!([items[0].1, items[1].1, items[2].1], want, "勾选态应与状态一致");
             unsafe {
                 let _ = DestroyMenu(menu);
@@ -757,11 +757,11 @@ mod tests {
 
     #[test]
     fn labels_follow_the_interface_language() {
-        assert_eq!(labels(), ["开机启动", "吉祥物", "极简刘海", "关于岛仔", "退出", "设置…"]);
+        assert_eq!(labels(), ["开机启动", "吉祥物", "极简刘海", "关于灵屿", "退出", "设置…"]);
         crate::locale::set(crate::locale::Language::English);
         let english = labels();
         crate::locale::set(crate::locale::Language::Chinese);
-        assert_eq!(english, ["Launch at startup", "Mascot", "Minimal notch", "About Daozai", "Quit", "Settings…"]);
+        assert_eq!(english, ["Launch at startup", "Mascot", "Minimal notch", "About LumiIsle", "Quit", "Settings…"]);
     }
 
     #[test]
@@ -796,7 +796,7 @@ fn request_existing_window(hwnd:HWND,calendar:bool)->bool {unsafe{
 
 pub fn activate_existing(calendar:bool)->bool {unsafe{
     let Ok(tray)=FindWindowW(w!("DaozaiTray"),PCWSTR::null()) else{return false;};
-    let Ok(window)=FindWindowW(PCWSTR::null(),w!("岛仔")) else{return false;};
+    let Ok(window)=FindWindowW(PCWSTR::null(),w!("灵屿")) else{return false;};
     let(mut tray_pid,mut window_pid)=(0,0);
     GetWindowThreadProcessId(tray,Some(&mut tray_pid));
     GetWindowThreadProcessId(window,Some(&mut window_pid));

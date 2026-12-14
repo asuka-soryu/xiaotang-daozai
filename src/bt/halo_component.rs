@@ -161,7 +161,7 @@ impl Component {
 
     fn cache_directory(&self) -> PathBuf {
         if bundled_asset().is_some() {
-            // 为随本体分发的版本保留独立缓存，回退到旧版岛仔时还能使用原有组件。
+            // 为随本体分发的版本保留独立缓存，回退到旧版灵屿时还能使用原有组件。
             self.directory.join(BUNDLED_VERSION)
         } else {
             self.directory.clone()
@@ -366,7 +366,7 @@ fn request_component(
         }
         let mut request = agent
             .get(url.as_str())
-            .set("User-Agent", concat!("Daozai/", env!("CARGO_PKG_VERSION")))
+            .set("User-Agent", concat!("LumiIsle/", env!("CARGO_PKG_VERSION")))
             .set("Accept", "*/*");
         if manifest {
             request = request.set("Cache-Control", "no-cache");

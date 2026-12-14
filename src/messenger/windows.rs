@@ -614,7 +614,7 @@ mod tests {
     fn office_registration_keeps_the_verified_process_when_the_original_window_is_destroyed(){unsafe{
         use windows::Win32::System::{LibraryLoader::GetModuleHandleW,Threading::GetCurrentProcess};
         unsafe extern "system" fn proc(h:HWND,m:u32,w:WPARAM,l:LPARAM)->LRESULT{DefWindowProcW(h,m,w,l)}
-        let class=w!("QtDaozaiRebuildQWindowIcon");
+        let class=w!("QtLumiIsleRebuildQWindowIcon");
         let instance=GetModuleHandleW(None).unwrap().into();
         RegisterClassW(&WNDCLASSW{lpfnWndProc:Some(proc),hInstance:instance,lpszClassName:class,..Default::default()});
         let create=||CreateWindowExW(WINDOW_EX_STYLE(0x100),class,w!(""),WINDOW_STYLE(0x860f0000),-10000,-10000,800,600,None,None,instance,None).unwrap();

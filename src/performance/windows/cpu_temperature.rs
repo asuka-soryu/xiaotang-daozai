@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn performance_cpu_power_reads_an_extended_mapping_only_when_flagged() {
-        let name = w!("Local\\Daozai.Performance.CpuPower.Test");
+        let name = w!("Local\\LumiIsle.Performance.CpuPower.Test");
         let bytes = size_of::<CoreTempPowerReading>();
         unsafe {
             let mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, None, PAGE_READWRITE, 0, bytes as u32, name).unwrap();
@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(size_of::<CoreTempReading>(), 2688);
         assert_eq!(std::mem::offset_of!(CoreTempReading, temperatures), 1544);
         assert_eq!(std::mem::offset_of!(CoreTempReading, fahrenheit), 2684);
-        let name = w!("Local\\Daozai.Performance.CpuTemperature.Test");
+        let name = w!("Local\\LumiIsle.Performance.CpuTemperature.Test");
         unsafe {
             let mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, None, PAGE_READWRITE, 0, 2688, name).unwrap();
             let view = MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, 2688);

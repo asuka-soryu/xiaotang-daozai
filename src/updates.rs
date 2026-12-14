@@ -244,7 +244,7 @@ impl State {
                     if background {
                         if self.auto_update == Some(true) {
                             *self.staged.0.lock().unwrap() = Some(update);
-                            self.message = crate::tr!("更新已就绪，从托盘退出岛仔时安装。", "Update ready. It will install when you quit Daozai from the tray.").into();
+                            self.message = crate::tr!("更新已就绪，从托盘退出灵屿时安装。", "Update ready. It will install when you quit LumiIsle from the tray.").into();
                         }
                     } else { self.install_now(ctx, update); }
                 }
@@ -320,7 +320,7 @@ impl State {
         }).id();
         let installing = self.rx.is_some() && self.cancel.is_none();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("daozai-update"),
-            egui::ViewportBuilder::default().with_title(crate::tr!("岛仔更新", "Daozai Update")).with_icon(theme::app_icon())
+            egui::ViewportBuilder::default().with_title(crate::tr!("灵屿更新", "LumiIsle Update")).with_icon(theme::app_icon())
                 .with_inner_size([520.0, 416.0]).with_resizable(false).with_decorations(false)
                 .with_transparent(true).with_active(true), |ctx, _| {
                 if focus {
@@ -362,7 +362,7 @@ impl State {
                             ui.image((logo,egui::vec2(52.0,52.0)));
                             ui.add_space(4.0);
                             ui.vertical(|ui| {
-                                ui.label(egui::RichText::new(crate::tr!("岛仔有新版本了", "A Daozai update is available")).font(theme::font(21.0,W::Semibold)));
+                                ui.label(egui::RichText::new(crate::tr!("灵屿有新版本了", "A LumiIsle update is available")).font(theme::font(21.0,W::Semibold)));
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new(option_env!("DAOZAI_BUILD_LABEL").unwrap_or(env!("CARGO_PKG_VERSION"))).color(theme::DIM));
                                     ui.label(egui::RichText::new("→").color(theme::DIM));
@@ -394,8 +394,8 @@ impl State {
                             });
                         ui.add_space(4.0);
                         let message = if !self.message.is_empty() { &self.message }
-                            else if self.background_download { crate::tr!("更新下载完成后，将在你从托盘退出岛仔时安装。", "After downloading, the update will install when you quit Daozai from the tray.") }
-                            else { crate::tr!("更新后自动重启，设置和记录会保留。", "Daozai restarts after updating and keeps your settings and history.") };
+                            else if self.background_download { crate::tr!("更新下载完成后，将在你从托盘退出灵屿时安装。", "After downloading, the update will install when you quit LumiIsle from the tray.") }
+                            else { crate::tr!("更新后自动重启，设置和记录会保留。", "LumiIsle restarts after updating and keeps your settings and history.") };
                         ui.label(egui::RichText::new(message).color(theme::DIM).size(11.5));
                         if self.cancel.is_some() {
                             ui.add(egui::ProgressBar::new(self.progress).fill(theme::BLUE).desired_height(8.0));
@@ -440,7 +440,7 @@ impl State {
 
 }
 
-/// 只统计岛仔自己的文件（KB）。共享安装文件夹里的其他软件不算在内。
+/// 只统计灵屿自己的文件（KB）。共享安装文件夹里的其他软件不算在内。
 /// 诊断脚本已内嵌在程序里（`--collect-diagnostics`），安装目录不再附带单独的诊断文件。
 fn own_files_kb(dir: &std::path::Path) -> u32 {
     let bytes: u64 = ["daozai.exe", "Uninstall.exe", "LICENSE", "THIRD_PARTY_NOTICES.txt"].iter()
@@ -453,7 +453,7 @@ fn own_files_kb(dir: &std::path::Path) -> u32 {
 #[cfg(windows)]
 pub fn record_install_size() {
     use windows::{core::w, Win32::System::Registry::{RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_SZ}};
-    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Daozai");
+    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LumiIsle");
     let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)) else { return };
     let mut buffer = [0u16; 1024];
     let mut size = (buffer.len() * 2) as u32;
@@ -473,7 +473,7 @@ fn clip_update_window(rect: egui::Rect, scale: f32) {
     unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
         let mut title = [0u16; 64];
         let len = GetWindowTextW(hwnd, &mut title) as usize;
-        if !matches!(String::from_utf16_lossy(&title[..len]).as_str(), "岛仔更新" | "Daozai Update") { return BOOL(1); }
+        if !matches!(String::from_utf16_lossy(&title[..len]).as_str(), "灵屿更新" | "LumiIsle Update") { return BOOL(1); }
         let &(rect, scale) = &*(data.0 as *const (egui::Rect, f32));
         let region = update_window_region(rect, scale);
         let old = CreateRectRgn(0, 0, 0, 0);
@@ -548,7 +548,7 @@ fn check_sources(
 
 fn check_github() -> Result<Option<Release>, String> {
     let response = http_agent_builder()?.timeout(Duration::from_secs(5)).build()
-        .get(API).set("User-Agent", concat!("Daozai/", env!("CARGO_PKG_VERSION")))
+        .get(API).set("User-Agent", concat!("LumiIsle/", env!("CARGO_PKG_VERSION")))
         .set("Accept", "application/vnd.github+json").call().map_err(check_error)?;
     release_info(&metadata(response)?, env!("CARGO_PKG_VERSION"))
 }
@@ -636,7 +636,7 @@ fn gitee_get(agent: &ureq::Agent, initial: &str, name: Option<&str>, cancel: &At
     let metadata_deadline = name.is_none().then(|| Instant::now() + Duration::from_secs(4));
     for _ in 0..3 {
         if cancel.load(Ordering::Relaxed) { return Err(DownloadError::canceled()); }
-        let mut request = agent.get(current.as_str()).set("User-Agent", concat!("Daozai/", env!("CARGO_PKG_VERSION")))
+        let mut request = agent.get(current.as_str()).set("User-Agent", concat!("LumiIsle/", env!("CARGO_PKG_VERSION")))
             .set("Cache-Control", "no-cache");
         if let Some(deadline) = metadata_deadline {
             let remaining = deadline.saturating_duration_since(Instant::now());
