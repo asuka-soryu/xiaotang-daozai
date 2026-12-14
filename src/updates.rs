@@ -10,8 +10,7 @@ const STARTUP_WINDOW: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 3600);
 const RETRY_INTERVAL: Duration = Duration::from_secs(3600);
 const MANUAL_INTERVAL: Duration = Duration::from_secs(30);
-// Enable only after validating the first independent LumiIsle release.
-pub(crate) const AUTO_UPDATE_AVAILABLE: bool = false;
+pub(crate) const AUTO_UPDATE_AVAILABLE: bool = true;
 #[cfg(windows)]
 const INSTALL_PREPARE_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -518,8 +517,47 @@ fn check_error(error: ureq::Error) -> String {
 fn check() -> Result<Option<Release>, String> {
     let response = http_agent_builder()?.timeout(Duration::from_secs(5)).redirects(0).build()
         .get(API).set("User-Agent", concat!("LumiIsle/", env!("CARGO_PKG_VERSION")))
-        .set("Accept", "application/vnd.github+json").call().map_err(check_error)?;
-    release_info(&metadata(response)?, env!("CARGO_PKG_VERSION"))
+        .set("Accept", "application/vnd.github+json").call();
+    let current = env!("CARGO_PKG_VERSION");
+    match response {
+        Ok(response) => release_info(&metadata(response)?, current),
+        Err(error) => check_manifest(current).map_err(|_| check_error(error)),
+    }
+}
+
+fn check_manifest(current: &str) -> Result<Option<Release>, String> {
+    let response = http_agent_builder()?.timeout(Duration::from_secs(10)).build()
+        .get(&format!("{RELEASES}/latest/download/LumiIsle-update.json"))
+        .call().map_err(check_error)?;
+    if !trusted_asset_url(response.get_url()) { return Err(DownloadError::untrusted().message); }
+    manifest_info(&metadata(response)?, current)
+}
+
+fn manifest_info(value: &serde_json::Value, current: &str) -> Result<Option<Release>, String> {
+    let invalid = || "Invalid LumiIsle manifest".to_owned();
+    let tag = value["version"].as_str().ok_or_else(invalid)?;
+    let [major, minor, patch] = version(tag).ok_or_else(invalid)?;
+    let size = value["size"].as_u64().ok_or_else(invalid)?;
+    let hash = value["sha256"].as_str().ok_or_else(invalid)?;
+    if value["schema"] != 1 || tag != format!("v{major}.{minor}.{patch}") || !valid_package_fields(size, hash) {
+        return Err(invalid());
+    }
+    if [major, minor, patch] <= version(current).ok_or_else(invalid)? { return Ok(None); }
+    Ok(Some(Release {
+        page: format!("{RELEASES}/tag/{tag}"), version: tag.to_owned(),
+        notes: value["notes"].as_str().unwrap_or_default().to_owned(),
+        package: Some(Package {
+            url: format!("{RELEASES}/download/{tag}/{}", package_name(tag)),
+            size, hash: hash.to_ascii_lowercase(),
+        }),
+    }))
+}
+
+fn trusted_asset_url(raw: &str) -> bool {
+    url::Url::parse(raw).is_ok_and(|url| {
+        ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
+            .iter().any(|host| https_host(&url, host))
+    })
 }
 
 fn metadata(response: ureq::Response) -> Result<serde_json::Value, String> {
@@ -608,9 +646,7 @@ fn download(release: &Release, tx: &mpsc::Sender<Event>, cancel: &AtomicBool) ->
         let get_primary = || {
             let response = http_agent_builder().map_err(DownloadError::source)?.build()
                 .get(&package.url).call().map_err(|_| DownloadError::source(crate::tr!("无法连接 GitHub 下载服务器", "Could not reach the GitHub download server")))?;
-            let final_url = url::Url::parse(response.get_url()).map_err(|_| DownloadError::untrusted())?;
-            if !["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
-                .iter().any(|host| https_host(&final_url, host)) { return Err(DownloadError::untrusted()); }
+            if !trusted_asset_url(response.get_url()) { return Err(DownloadError::untrusted()); }
             write_attempt(response)
         };
         get_primary().map_err(|e| e.message)?;
@@ -914,6 +950,21 @@ mod tests {
         assert!(elapsed < Duration::from_secs(1), "等待响应超时未生效：{elapsed:?}");
         }
     }
+    #[test]
+    fn manifest_only_accepts_new_stable_lumiisle_packages() {
+        let data = serde_json::json!({"schema":1,"version":"v1.2.3","size":123,"sha256":"a".repeat(64)});
+        let package = manifest_info(&data, "1.2.2").unwrap().unwrap().package.unwrap();
+        assert_eq!(package.url, format!("{RELEASES}/download/v1.2.3/LumiIsle-v1.2.3-windows-x64.zip"));
+        assert!(manifest_info(&data, "1.2.3").unwrap().is_none());
+        assert!(manifest_info(&data, "2.0.0").unwrap().is_none());
+        for (key, bad) in [("version", "v1.2.3-beta".into()), ("version", "v01.2.3".into()),
+            ("schema", 2.into()), ("size", 0.into()), ("sha256", "bad".into())] {
+            let mut broken = data.clone();
+            broken[key] = bad;
+            assert!(manifest_info(&broken, "1.2.2").is_err());
+        }
+    }
+
     fn release(tag: &str) -> serde_json::Value {
         serde_json::json!({"tag_name":tag,"draft":false,"prerelease":false})
     }

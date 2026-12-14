@@ -43,6 +43,18 @@ comparison. Most changes applied cleanly; `app.rc` and `src/app.rs` needed
 manual reconciliation. The newer time-island page and `0.6.77` resource version
 were retained alongside LumiIsle's product name.
 
-This branch is a review snapshot, not a release. Its commit can be published to
-the LumiIsle fork for review; do not merge it into `main` or release it until
-the product identity, installer and updater behavior have been reviewed.
+## Publishing LumiIsle
+
+Use a clean Windows checkout with Rust MSVC, the pinned .NET SDK, Python 3.12
+x64, NSIS and authenticated GitHub CLI. Bump Cargo.toml, Cargo.lock and app.rc,
+then add a `## vX.Y.Z` section to CHANGELOG.md. Use a new tag for each release.
+Run the updater library tests, `tests/native_installer.ps1 -NsisCompiler <path>`
+and `tests/update_installer.ps1`. Run `scripts/package.ps1 -NsisCompiler <path>`
+in a fresh output directory and `tests/diagnostics_archive.ps1`.
+
+After acceptance, fast-forward the fork's main to the tested commit and push
+the matching tag. In PowerShell 7 run `./scripts/publish-lumiisle.ps1` with
+GitHub CLI on PATH. Use `-Directory <path>` for a custom package directory.
+The script checks the remote refs, prepares a draft and verifies every asset
+before publishing. If interrupted, inspect the draft before retrying. Never
+replace a published package in place.
