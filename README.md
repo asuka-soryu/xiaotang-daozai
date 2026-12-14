@@ -8,12 +8,11 @@
 
 Windows 桌面信息岛，抬眼就能看消息、歌词、日程、天气、系统性能、蓝牙电量和 AI 额度。
 
-[![最新版本](https://img.shields.io/github/v/release/Renly1994/xiaotang-daozai?color=7955b8&label=最新版本)](https://github.com/Renly1994/xiaotang-daozai/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4)](#下载安装)
 [![开源许可](https://img.shields.io/badge/License-MIT-3cbf91)](LICENSE)
 [![Rust 与 egui](https://img.shields.io/badge/Rust-egui-8b6ca8)](#从源码构建与参与开发)
 
-**[下载 Windows 版](https://github.com/Renly1994/xiaotang-daozai/releases/latest)** · [使用指南](docs/USAGE.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/Renly1994/xiaotang-daozai/issues)
+**[灵屿发布页](https://github.com/asuka-soryu/xiaotang-daozai/releases)** · [使用指南](docs/USAGE.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/asuka-soryu/xiaotang-daozai/issues)
 
 </div>
 
@@ -25,11 +24,11 @@ Windows 桌面信息岛，抬眼就能看消息、歌词、日程、天气、系
 
 横轴是日期，纵轴是 GitHub 累计星标数。点击图表可以打开 Star History 查看。
 
-<a href="https://www.star-history.com/?repos=Renly1994%2Fxiaotang-daozai&amp;type=date">
+<a href="https://www.star-history.com/?repos=asuka-soryu%2Fxiaotang-daozai&amp;type=date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Renly1994/xiaotang-daozai&amp;type=date&amp;theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Renly1994/xiaotang-daozai&amp;type=date" />
-    <img alt="灵屿 GitHub 星标增长曲线" src="https://api.star-history.com/chart?repos=Renly1994/xiaotang-daozai&amp;type=date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=asuka-soryu/xiaotang-daozai&amp;type=date&amp;theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=asuka-soryu/xiaotang-daozai&amp;type=date" />
+    <img alt="灵屿 GitHub 星标增长曲线" src="https://api.star-history.com/chart?repos=asuka-soryu/xiaotang-daozai&amp;type=date" />
   </picture>
 </a>
 
@@ -71,7 +70,7 @@ Windows 桌面信息岛，抬眼就能看消息、歌词、日程、天气、系
 
 集市里有**液态玻璃、我的日子、现货金价、实时工资、便签本、世界时钟、页面快捷切换和无线设备兼容包**等插件。
 
-[浏览灵屿插件仓](https://github.com/Renly1994/xiaotang-daozai-plugins)
+[兼容插件仓（上游）](https://github.com/Renly1994/xiaotang-daozai-plugins)
 
 ## 听歌时，歌词就在抬眼处
 
@@ -174,19 +173,19 @@ Windows 桌面信息岛，抬眼就能看消息、歌词、日程、天气、系
 
 ## 下载安装
 
-前往 **[最新正式版](https://github.com/Renly1994/xiaotang-daozai/releases/latest)**，按使用习惯选择：
+当前同步分支尚未发布。正式发布后，可前往 **[灵屿发布页](https://github.com/asuka-soryu/xiaotang-daozai/releases)** 选择以下文件。
 
 | 下载文件 | 使用方式 |
 | --- | --- |
-| `Daozai-Setup-v版本号-x64.exe` | **推荐**。双击安装，可选择安装位置、桌面快捷方式和开机自启 |
-| `Daozai-v版本号-windows-x64.zip` | 免安装。完整解压后运行 `daozai.exe`，用户数据仍保存在应用数据目录 |
+| `LumiIsle-Setup-v版本号-x64.exe` | **推荐**。双击安装，可选择安装位置、桌面快捷方式和开机自启 |
+| `LumiIsle-v版本号-windows-x64.zip` | 免安装。完整解压后运行 `LumiIsle.exe`，用户数据保存在灵屿自己的应用数据目录 |
 | `SHA256SUMS.txt` | 下载校验，可用 PowerShell `Get-FileHash -Algorithm SHA256` 比对 |
 
 首次安装默认创建桌面快捷方式、不开机自启。安装后从小岛或托盘打开设置，选择需要的功能和连接。
 
-**更新**：设置 → 关于 → 检查更新。支持应用内下载、校验后重启更新，也可从发布页下载覆盖安装；升级保留原设置和数据，卸载同样保留用户数据。下载窗口提供夸克网盘备用入口。
+**更新**：设置 → 关于 → 检查更新。灵屿只从自己的 GitHub 发布页获取更新；升级保留原设置和数据，卸载同样保留用户数据。
 
-自动更新提示集中在启动时，稍晚查到的版本可在「关于」查看。需要反馈问题时，可以从设置、开始菜单或免安装包使用「收集灵屿诊断」，直接生成 ZIP 文件。
+当前分支已关闭自动检查和自动下载。需要反馈问题时，可以从设置、开始菜单或免安装包使用「收集灵屿诊断」，直接生成 ZIP 文件。
 
 **系统**：Windows 10／11 x64。默认使用 OpenGL，初始化失败时自动尝试 Direct3D 12。Windows 11 已进行本机实测，Windows 10、不同显卡及多屏组合仍需更多反馈。暂不提供 macOS、Linux 或 ARM64 成品包。
 
@@ -208,13 +207,13 @@ QQ 收信、邮件日程和飞书个人日历已进行真实账号测试。其�
 <details>
 <summary><b>数据与隐私</b></summary>
 
-- 设置、待办、本机日程、饮水记录、剪贴板历史、置物路径与连接元数据保存在 `%APPDATA%\Daozai`。
+- 设置、待办、本机日程、饮水记录、剪贴板历史、置物路径与连接元数据保存在 `%APPDATA%\LumiIsle`。
 - 邮箱和日历密码、DeepSeek API Key 保存在 Windows 凭据管理器；独立 Gemini、WorkBuddy 会话使用 Windows DPAPI 加密。
 - 微信新消息提醒根据任务栏闪动工作，不读取联系人或聊天正文；QQ 与应用通知需要相应的系统通知权限。
 - 读取已有 AI 客户端登录时不回写原客户端配置。不要把授权码、Cookie、API Key 或登录 JSON 上传到 Issue。
 - 邮箱读取收件箱，不读取垃圾邮件文件夹；邮件正文在当前进程中用于展示和识别。
 - 灵屿没有自建的邮件或日程上传后台；开启联网功能后，会访问对应服务商与歌词服务。
-- 天气只用城市名或由定位服务给出的经纬度查询 Open-Meteo；自动定位通过 `ipwho.is` 获取大致城市，失败时尝试 FreeIPAPI，不读取账号信息。最近一次天气结果缓存在 `%APPDATA%\Daozai\weather-cities.json`；本机连接诊断只记录服务域名、请求阶段、路由、耗时及错误类别，不记录 IP、坐标或代理凭据，不会自动上传。
+- 天气只用城市名或由定位服务给出的经纬度查询 Open-Meteo；自动定位通过 `ipwho.is` 获取大致城市，失败时尝试 FreeIPAPI，不读取账号信息。最近一次天气结果缓存在 `%APPDATA%\LumiIsle\weather-cities.json`；本机连接诊断只记录服务域名、请求阶段、路由、耗时及错误类别，不记录 IP、坐标或代理凭据，不会自动上传。
 - 插件集市从 Gitee 加载目录、封面和作者头像。下载与收藏统计使用随机安装标识和该插件的操作记录。
 - 感谢墙的公开名单和图片从 GitHub Pages 加载并缓存在本机。
 
@@ -229,8 +228,8 @@ QQ 收信、邮件日程和飞书个人日历已进行真实账号测试。其�
 
 ```powershell
 rustup default stable-x86_64-pc-windows-msvc
-cargo build --locked --release --bin daozai
-.\target\release\daozai.exe
+cargo build --locked --release --bin LumiIsle
+.\target\release\LumiIsle.exe
 ```
 
 运行测试及打包：
@@ -252,10 +251,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package.ps1
 
 「悬浮云」皮肤作者：啵（[@hanhb123](https://github.com/hanhb123)）。感谢 egui／eframe、Rust 社区，以及提供参考与素材的开源项目。
 
-## 感谢支持
-
-![感谢支持灵屿的朋友们](https://raw.githubusercontent.com/Renly1994/xiaotang-daozai/refs/heads/supporters-data/supporters/v1/wall.webp)
-
-喜欢灵屿的话，欢迎点一个 **Star**，也可以在 **设置 → 关于 → 支持作者** 请灵屿喝杯咖啡。
-
-在 **设置 → 关于 → 支持作者 → 查看感谢墙** 也能看到最新的支持名单。
+灵屿基于 [小唐的上游项目](https://github.com/Renly1994/xiaotang-daozai) 开发，保留其 MIT 许可与版权声明。「设置 → 关于 → 支持上游作者小唐」中的收款码和感谢墙属于上游项目。

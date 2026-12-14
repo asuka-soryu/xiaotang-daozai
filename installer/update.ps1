@@ -1,8 +1,8 @@
-param([Parameter(Mandatory=$true)][string]$WorkPath, [Parameter(Mandatory=$true)][string]$TargetExe, [int]$ParentProcessId, [switch]$NoRestart)
+﻿param([Parameter(Mandatory=$true)][string]$WorkPath, [Parameter(Mandatory=$true)][string]$TargetExe, [int]$ParentProcessId, [switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
 # 更新只使用当前 PowerShell 自带模块，避免继承其他终端版本的模块路径。
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
-$cacheAlias = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Daozai\Updates')).TrimEnd('\')
+$cacheAlias = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'LumiIsle\Updates')).TrimEnd('\')
 $workRoot = [IO.Path]::GetFullPath($WorkPath).TrimEnd('\')
 $target = [IO.Path]::GetFullPath($TargetExe)
 $targetDir = Split-Path $target -Parent
@@ -26,14 +26,14 @@ function Resolve-UpdateRoot([string]$Directory) {
     if ($path.Length -gt [IO.Path]::GetPathRoot($path).Length) { $path = $path.TrimEnd('\') }
     if (-not (Test-LinkedPath $path)) { return $path }
     # Windows PowerShell 5.1 的 Resolve-Path 不会展开父目录联接，按目录句柄取得最终路径。
-    if (-not ('DaozaiUpdatePath' -as [type])) {
+    if (-not ('LumiIsleUpdatePath' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
-public static class DaozaiUpdatePath {
+public static class LumiIsleUpdatePath {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
@@ -55,20 +55,21 @@ public static class DaozaiUpdatePath {
 }
 '@
     }
-    return [DaozaiUpdatePath]::Directory($path)
+    return [LumiIsleUpdatePath]::Directory($path)
 }
 try {
     if (-not $workRoot.StartsWith($cacheAlias + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '更新缓存目录无效。' }
     # 仅解析系统配置根和当前程序所在目录；专用缓存内的目录与目标文件继续逐项检查。
-    $cacheRoot = Join-Path (Resolve-UpdateRoot $env:LOCALAPPDATA) 'Daozai\Updates'
+    $cacheRoot = Join-Path (Resolve-UpdateRoot $env:LOCALAPPDATA) 'LumiIsle\Updates'
     $workRoot = Join-Path $cacheRoot $workRoot.Substring($cacheAlias.Length + 1)
     Assert-PlainPath $workRoot
     $workChecked = $true
     $targetDir = Resolve-UpdateRoot $targetDir
     $target = Join-Path $targetDir ([IO.Path]::GetFileName($target))
     Assert-PlainPath $target
+    if ([IO.Path]::GetFileName($target) -ne 'LumiIsle.exe') { throw '更新目标不是灵屿。' }
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw '找不到当前程序。' }
-    $staged = Join-Path $targetDir ('daozai-update-' + [Guid]::NewGuid().ToString('N') + '.exe')
+    $staged = Join-Path $targetDir ('LumiIsle-update-' + [Guid]::NewGuid().ToString('N') + '.exe')
     $backup = Join-Path $workRoot 'previous.exe'
     $version = (Get-Content -LiteralPath (Join-Path $workRoot 'version.txt') -Raw).Trim()
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw '更新版本号无效。' }
@@ -78,12 +79,14 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
     try {
-        $name = 'Daozai-v' + $version + '-windows-x64/daozai.exe'
+        $name = 'LumiIsle-v' + $version + '-windows-x64/LumiIsle.exe'
         $entries = @($zip.Entries | Where-Object {$_.FullName.Replace('\','/') -ceq $name})
         if ($entries.Count -ne 1 -or $entries[0].Length -gt 200MB) { throw '更新包中缺少唯一的灵屿程序。' }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $staged)
     } finally { $zip.Dispose() }
-    $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($staged).FileVersion
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($staged)
+    if ($info.ProductName -cne '灵屿 LumiIsle' -or $info.OriginalFilename -ne 'LumiIsle.exe') { throw '更新包产品不匹配。' }
+    $actual = $info.FileVersion
     if ($actual -ne $version -and $actual -ne "$version.0") { throw '安装包版本不匹配。' }
     Set-Content -LiteralPath (Join-Path $workRoot 'ready') -Value 'ok'
     if ($ParentProcessId -gt 0) {
@@ -96,14 +99,14 @@ try {
     [IO.File]::Replace($staged, $target, [NullString]::Value)
     $replaced = $true
     if (-not $NoRestart) { Start-Process -FilePath $target -WorkingDirectory $targetDir -WindowStyle Hidden }
-    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Daozai'
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LumiIsle'
     $registered = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
     $registeredDir = $null
     if ($registered -and $registered.InstallLocation) { try { $registeredDir = Resolve-UpdateRoot $registered.InstallLocation } catch { } }
     if ([string]::Equals($registeredDir, $targetDir, [StringComparison]::OrdinalIgnoreCase)) {
         Set-ItemProperty -LiteralPath $key -Name DisplayVersion -Value $version -ErrorAction SilentlyContinue
         # 只统计灵屿自己的文件，软件管家不会把共享安装文件夹的大小算到灵屿头上。
-        $own = @('daozai.exe','Uninstall.exe','LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object { Join-Path $targetDir $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+        $own = @('LumiIsle.exe','Uninstall.exe','LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object { Join-Path $targetDir $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
         $sizeKb = [int][Math]::Ceiling((($own | ForEach-Object { (Get-Item -LiteralPath $_).Length }) | Measure-Object -Sum).Sum / 1KB)
         if ($sizeKb -gt 0) { Set-ItemProperty -LiteralPath $key -Name EstimatedSize -Value $sizeKb -Type DWord -ErrorAction SilentlyContinue }
         # 将旧版诊断快捷方式统一指向程序的诊断入口。失败不影响更新。

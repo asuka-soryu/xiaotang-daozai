@@ -56,7 +56,7 @@ const RUN_VALUE: PCWSTR = w!("LumiIsle");
 const STARTUP_APPROVED_RUN: PCWSTR =
     w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 const RUN_COMMAND_MAX: usize = 260;
-const MUTEX_NAME: PCWSTR = w!("Local\\Daozai.SingleInstance");
+const MUTEX_NAME: PCWSTR = w!("Local\\LumiIsle.SingleInstance");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct State {
@@ -403,7 +403,7 @@ impl Tray {
                     return;
                 };
                 let hinst = HINSTANCE(module.0);
-                let class = w!("DaozaiTray");
+                let class = w!("LumiIsleTray");
                 let wc = WNDCLASSW {
                     style: WNDCLASS_STYLES(0),
                     lpfnWndProc: Some(wndproc),
@@ -795,7 +795,7 @@ fn request_existing_window(hwnd:HWND,calendar:bool)->bool {unsafe{
 }}
 
 pub fn activate_existing(calendar:bool)->bool {unsafe{
-    let Ok(tray)=FindWindowW(w!("DaozaiTray"),PCWSTR::null()) else{return false;};
+    let Ok(tray)=FindWindowW(w!("LumiIsleTray"),PCWSTR::null()) else{return false;};
     let Ok(window)=FindWindowW(PCWSTR::null(),w!("灵屿")) else{return false;};
     let(mut tray_pid,mut window_pid)=(0,0);
     GetWindowThreadProcessId(tray,Some(&mut tray_pid));

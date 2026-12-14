@@ -5424,7 +5424,7 @@ fn shelf_tools_only_packages_selected_files_and_keeps_duplicate_names() {
     assert_eq!(h.app.shelf.items.len(),4);
     assert_eq!(crate::model::Shelf::load().items,h.app.shelf.items);
     let result=&h.app.shelf.items[3];
-    assert!(result.starts_with(dir.join("岛仔导出")));
+    assert!(result.starts_with(dir.join("灵屿导出")));
     let mut zip=zip::ZipArchive::new(std::fs::File::open(result).unwrap()).unwrap();
     assert_eq!(zip.len(),2);
     for (name,text) in [("素材.txt","first"),("素材 (2).txt","last")] {

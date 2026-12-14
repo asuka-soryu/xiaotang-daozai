@@ -411,10 +411,10 @@ mod tests {
     #[test]
     fn only_the_explicit_switch_starts_collection() {
         assert!(requested(
-            ["daozai.exe".to_string(), ARG.to_string()].into_iter()
+            ["LumiIsle.exe".to_string(), ARG.to_string()].into_iter()
         ));
         assert!(!requested(
-            ["daozai.exe".to_string(), "--settings".to_string()].into_iter()
+            ["LumiIsle.exe".to_string(), "--settings".to_string()].into_iter()
         ));
     }
 }

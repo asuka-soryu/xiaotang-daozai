@@ -131,7 +131,7 @@ fn directory() -> PathBuf {
         crate::model::config_dir()
     } else {
         std::env::var_os("LOCALAPPDATA")
-            .map(|local| PathBuf::from(local).join("Daozai"))
+            .map(|local| PathBuf::from(local).join("LumiIsle"))
             .unwrap_or_else(crate::model::config_dir)
     };
     root.join("codex-task-hooks")
@@ -351,7 +351,7 @@ pub fn run_hook() {
     };
     if let Some(hook) = read_json(io::stdin().lock(), HOOK_LIMIT) {
         let at = now();
-        if let Ok(lock) = unsafe { CreateMutexW(None, false, w!("Local\\Daozai.CodexTaskHooks")) } {
+        if let Ok(lock) = unsafe { CreateMutexW(None, false, w!("Local\\LumiIsle.CodexTaskHooks")) } {
             // 同一会话的多个 Hook 进程共享状态文件，串行更新与清理。
             if matches!(
                 unsafe { WaitForSingleObject(lock, 400) },

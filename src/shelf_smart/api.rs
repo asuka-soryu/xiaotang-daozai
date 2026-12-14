@@ -98,7 +98,7 @@ fn credential() -> ApiResult<keyring::Entry> {
     use ring::digest;
     let slot = digest::digest(&digest::SHA256, crate::model::config_dir().as_os_str().as_encoded_bytes());
     let slot: String = slot.as_ref().iter().map(|b| format!("{b:02x}")).collect();
-    keyring::Entry::new("Daozai.Shelf.Text", &slot)
+    keyring::Entry::new("LumiIsle.Shelf.Text", &slot)
         .map_err(|_| tr!("无法打开 Windows 凭据管理器", "Windows Credential Manager unavailable."))
 }
 

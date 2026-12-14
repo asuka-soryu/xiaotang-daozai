@@ -32,7 +32,7 @@ try {
             $env:DAOZAI_BUNDLED_CPU_PROBE = (Get-Item -LiteralPath (Join-Path $cpuProbeOutput 'CpuTemperatureProbe.exe')).FullName
             $trimFlags = $privatePaths | ForEach-Object { '"/d1trimfile:' + $_ + '"' }
             $env:CL = (@($originalCL) + $trimFlags) -join ' '
-            cargo +stable-x86_64-pc-windows-msvc build --locked --release --features sdk-js,sdk-material --bin daozai --bin daozai-codex-adapter --target x86_64-pc-windows-msvc
+            cargo +stable-x86_64-pc-windows-msvc build --locked --release --features sdk-js,sdk-material --bin LumiIsle --bin daozai-codex-adapter --target x86_64-pc-windows-msvc
             if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
         } finally {
             $env:CL = $originalCL
@@ -42,9 +42,12 @@ try {
         }
     }
     if (-not $Executable) {
-        $Executable = Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\daozai.exe'
+        $Executable = Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\LumiIsle.exe'
     }
     $binary = Get-Item -LiteralPath $Executable
+    if ($binary.VersionInfo.ProductName -cne '灵屿 LumiIsle' -or $binary.VersionInfo.OriginalFilename -ne 'LumiIsle.exe') {
+        throw '主程序产品信息不匹配，已停止打包。'
+    }
     $adapter = Get-Item -LiteralPath (Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\daozai-codex-adapter.exe')
     foreach ($program in @($binary, $adapter)) {
         & (Join-Path $PSScriptRoot 'check-runtime.ps1') -Executable $program.FullName
@@ -64,21 +67,21 @@ try {
         else { $NsisCompiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
     }
     if (-not (Test-Path -LiteralPath $NsisCompiler)) { throw 'NSIS compiler not found; install NSIS or pass -NsisCompiler' }
-    $packageName = "Daozai-v$version-windows-x64"
+    $packageName = "LumiIsle-v$version-windows-x64"
     if (-not $OutputDirectory) { $OutputDirectory = Join-Path $projectRoot 'dist' }
     $outputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
     $stagingDirectory = Join-Path $outputDirectory $packageName
     if (Test-Path -LiteralPath $stagingDirectory) { throw 'Package directory already exists' }
     New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
-    Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stagingDirectory 'daozai.exe')
+    Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stagingDirectory 'LumiIsle.exe')
     Copy-Item -LiteralPath $adapter.FullName -Destination $stagingDirectory
     # ZIP 保留给免安装使用和应用内更新；普通用户只需下载安装 EXE。
     @('LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object {
         Copy-Item -LiteralPath (Join-Path $projectRoot $_) -Destination $stagingDirectory -Recurse
     }
-    # 免安装包没有开始菜单：附带一个只调用 daozai.exe --collect-diagnostics 的 cmd，岛仔打不开时双击收集。
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'installer\收集岛仔诊断.cmd') -Destination $stagingDirectory
-    $setup = Join-Path $outputDirectory "Daozai-Setup-v$version-x64.exe"
+    # 免安装包附带一个独立诊断入口，主程序无法启动时也可收集信息。
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'installer\收集灵屿诊断.cmd') -Destination $stagingDirectory
+    $setup = Join-Path $outputDirectory "LumiIsle-Setup-v$version-x64.exe"
     & $NsisCompiler /V2 /WX "/DAPP_VERSION=$version" "/DPROJECT_DIR=$projectRoot" "/DSOURCE_EXE=$($binary.FullName)" "/DOUTPUT_FILE=$setup" (Join-Path $projectRoot 'installer\setup.nsi')
     if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
     $archive = Join-Path $outputDirectory "$packageName.zip"

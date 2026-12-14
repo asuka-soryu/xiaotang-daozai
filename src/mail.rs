@@ -18,7 +18,7 @@ mod mail_proxy;
 #[path="mail_proxy_routing_tests.rs"]
 mod proxy_routing_tests;
 
-pub const SERVICE: &str = "Daozai.Mail";
+pub const SERVICE: &str = "LumiIsle.Mail";
 pub const MICROSOFT_UNSUPPORTED: &str = "Outlook、Hotmail、Live 和 Microsoft 365 云邮箱需要 OAuth 授权，灵屿暂不支持密码直连。";
 
 // ---------------------------------------------------------------- 邮箱类型

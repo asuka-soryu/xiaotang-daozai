@@ -1,4 +1,4 @@
-# 使用独立目录和最小测试程序验证更新，不启动或替换日常使用的岛仔。
+﻿# 使用独立目录和最小测试程序验证更新，不启动或替换日常使用的灵屿。
 param([switch]$EncryptedCache)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
@@ -6,13 +6,16 @@ $testRoot = Join-Path $project ('target\update-test-' + [Guid]::NewGuid().ToStri
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $oldLocal = $env:LOCALAPPDATA
 try {
-    $env:LOCALAPPDATA = if ($EncryptedCache) { Join-Path $oldLocal ('DaozaiUpdateTest-' + [Guid]::NewGuid().ToString('N')) } else { Join-Path $testRoot 'local' }
+    $env:LOCALAPPDATA = if ($EncryptedCache) { Join-Path $oldLocal ('LumiIsleUpdateTest-' + [Guid]::NewGuid().ToString('N')) } else { Join-Path $testRoot 'local' }
     New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
     if ($EncryptedCache -and -not ((Get-Item -LiteralPath $env:LOCALAPPDATA).Attributes -band [IO.FileAttributes]::Encrypted)) { throw '测试缓存目录必须启用 EFS 加密' }
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     $source = Join-Path $testRoot 'fixture.cs'
-    '[assembly:System.Reflection.AssemblyFileVersion("9.8.7")] class Fixture { static void Main() { System.IO.File.WriteAllText(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory,"started.txt"),"ok"); } }' | Set-Content -LiteralPath $source
-    $fixture = Join-Path $testRoot 'fixture.exe'
+    '[assembly:System.Reflection.AssemblyProduct("\u7075\u5c7f LumiIsle")][assembly:System.Reflection.AssemblyFileVersion("9.8.7")] class Fixture { static void Main() { System.IO.File.WriteAllText(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory,"started.txt"),"ok"); } }' | Set-Content -LiteralPath $source
+    $fixture = Join-Path $testRoot 'LumiIsle.exe'
+    $foreign = Join-Path $testRoot 'foreign.exe'
+    & $compiler /nologo /target:winexe "/out:$foreign" $source
+    if ($LASTEXITCODE -ne 0) { throw '测试程序编译失败' }
     & $compiler /nologo /target:winexe "/out:$fixture" $source
     if ($LASTEXITCODE -ne 0) { throw '测试程序编译失败' }
     $installer = Join-Path $testRoot 'apply.ps1'
@@ -27,19 +30,21 @@ try {
     $data = Join-Path $targetDir 'settings.json'
     Set-Content -LiteralPath $data -Value 'keep-user-data'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    foreach ($case in @('success','linked-profile','linked-install','inherited-shell','no-restart','bad-hash','bad-hash-no-restart','linked-work','wrong-version','traversal')) {
+    foreach ($case in @('success','linked-profile','linked-install','inherited-shell','no-restart','bad-hash','bad-hash-no-restart','linked-work','wrong-version','traversal','wrong-binary','wrong-target')) {
         $env:LOCALAPPDATA = if ($case -eq 'linked-profile') {$profileLink} else {$localDir}
-        $target = if ($case -eq 'linked-install') { Join-Path $installLink 'daozai.exe' } else { Join-Path $targetDir 'daozai.exe' }
+        $target = if ($case -eq 'linked-install') { Join-Path $installLink 'LumiIsle.exe' } else { Join-Path $targetDir 'LumiIsle.exe' }
+        if ($case -eq 'wrong-target') { $target = Join-Path $targetDir 'daozai.exe' }
         Remove-Item -LiteralPath (Join-Path $targetDir 'started.txt') -ErrorAction SilentlyContinue
         Set-Content -LiteralPath $target -Value 'previous-program'
         $before = (Get-FileHash -LiteralPath $target).Hash
-        $work = Join-Path $env:LOCALAPPDATA ('Daozai\Updates\' + $case)
+        $work = Join-Path $env:LOCALAPPDATA ('LumiIsle\Updates\' + $case)
         New-Item -ItemType Directory -Path $work -Force | Out-Null
         $archive = Join-Path $work 'update.zip'
         $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
         $version = if ($case -eq 'wrong-version') {'9.8.8'} else {'9.8.7'}
-        $entry = if ($case -eq 'traversal') {'../daozai.exe'} else {"Daozai-v$version-windows-x64/daozai.exe"}
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $fixture, $entry) | Out-Null
+        $entry = if ($case -eq 'traversal') {'../LumiIsle.exe'} else {"LumiIsle-v$version-windows-x64/LumiIsle.exe"}
+        $payload = if ($case -eq 'wrong-binary') { $foreign } else { $fixture }
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $payload, $entry) | Out-Null
         $zip.Dispose()
         Set-Content -LiteralPath (Join-Path $work 'version.txt') -Value $version
         $hash = if ($case -in @('bad-hash','bad-hash-no-restart')) {'a' * 64} else {(Get-FileHash -LiteralPath $archive).Hash}

@@ -1772,7 +1772,7 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
         let image = match snapshot {
             Some(data) => egui::Image::from_bytes(format!("bytes://supporters/wall-{}.webp", data.version), data.wall.clone()),
             None => egui::Image::new(egui::include_image!("../assets/support/wall.webp")),
-        }.fit_to_original_size(1.0).max_width(ui.available_width()).alt_text(crate::tr!("灵屿感谢墙", "LumiIsle supporters"));
+        }.fit_to_original_size(1.0).max_width(ui.available_width()).alt_text(crate::tr!("上游项目感谢墙", "Upstream supporters"));
         add_support_image(ui, image, SUPPORT_WALL_URI);
         return;
     }
@@ -1834,7 +1834,7 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
         ui.add_space(4.0);
         ui.separator();
         let count = snapshot.map_or(BUNDLED_SUPPORTERS, |data| data.count);
-        ui.label(crate::tr!("已有 {count} 位朋友请灵屿喝过咖啡", "{count} people have supported LumiIsle";));
+        ui.label(crate::tr!("已有 {count} 位朋友请小唐喝过咖啡", "{count} people have supported Xiaotang";));
         let view_wall = ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(crate::tr!("最近支持", "Recent Supporters")).size(11.0).weak());
             let image = match snapshot {
@@ -3801,27 +3801,27 @@ impl App {
                             ui.horizontal(|ui|{
                                 ui.label(egui::RichText::new(crate::tr!("版本 {}", "Version {}";env!("CARGO_PKG_VERSION"))).size(13.0));
                                 ui.add_space(8.0);
-                                let toggle = ui.add_enabled(crate::updates::AUTO_UPDATE_AVAILABLE, egui::Checkbox::new(
-                                    &mut self.settings.auto_update, crate::tr!("自动更新", "Automatic updates")));
-                                if toggle.changed() {
-                                    self.updates.set_auto_update(self.settings.auto_update);
+                                if crate::updates::AUTO_UPDATE_AVAILABLE {
+                                    let toggle = ui.checkbox(&mut self.settings.auto_update, crate::tr!("自动更新", "Automatic updates"));
+                                    if toggle.changed() {
+                                        self.updates.set_auto_update(self.settings.auto_update);
+                                    }
+                                    toggle.on_hover_text(crate::tr!("后台下载，从托盘退出灵屿时安装，下次打开即生效。", "Download updates in the background and install when you quit from the tray."));
                                 }
-                                toggle.on_hover_text(crate::tr!("后台下载，从托盘退出灵屿时安装，下次打开即生效。", "Download updates in the background and install when you quit from the tray."))
-                                    .on_disabled_hover_text(crate::tr!("自动更新仅在 Windows 正式版中可用。", "Automatic updates are available in Windows release builds."));
                                 ui.vertical(|ui|self.updates.ui(ui));
                             });
                             ui.label(egui::RichText::new(crate::tr!("桌面顶部的音乐、专注、提醒与日程小助手。", "Music, focus timers, alerts, and your calendar at the top of your desktop.")).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
                             ui.horizontal_wrapped(|ui|{
                                 if ui.button(crate::tr!("打开本地数据目录", "Open Data Folder")).clicked(){self.pending.push(Cmd::Open(crate::model::config_dir()));}
                                 if ui.button(crate::tr!("收集诊断", "Collect Diagnostics")).clicked(){
-                                    // 另起 `daozai.exe --collect-diagnostics`：在新窗口里收集，诊断包保存到桌面并自动选中。
+                                    // 另起 `LumiIsle.exe --collect-diagnostics`：在新窗口里收集，诊断包保存到桌面并自动选中。
                                     if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从开始菜单打开「收集灵屿诊断」", "Could not open diagnostics. Launch LumiIsle Diagnostics from the Start menu."));}
                                 }
                                 ui.label(egui::RichText::new(crate::tr!("设备图标：Solar Icons · 480 Design", "Device icons: Solar Icons · 480 Design")).size(11.0).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(105))));
                                 ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
                             });
                         });
-                        settings_label(ui,crate::tr!("支持作者", "Support the Developer"));
+                        settings_label(ui,crate::tr!("支持上游作者小唐", "Support Xiaotang, the upstream developer"));
                         settings_card(ui,|ui|support_author(ui,&mut self.supporters));
                     }
                     }

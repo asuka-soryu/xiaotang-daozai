@@ -1,17 +1,17 @@
 ﻿$ErrorActionPreference='Stop'
-$installDir=[System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs\Daozai'))
+$installDir=[System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs\LumiIsle'))
 if([System.IO.Path]::GetFullPath($PSScriptRoot) -ne $installDir){throw '卸载脚本只能在灵屿安装目录中运行。'}
-$exePath=Join-Path $installDir 'daozai.exe'
-Get-Process daozai -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exePath} | ForEach-Object {
+$exePath=Join-Path $installDir 'LumiIsle.exe'
+Get-Process LumiIsle -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $exePath} | ForEach-Object {
     $null=$_.CloseMainWindow();if(-not $_.WaitForExit(3000)){Stop-Process -Id $_.Id}
 }
 $shell=New-Object -ComObject WScript.Shell
 $links=@((Join-Path $shell.SpecialFolders.Item('Desktop') '灵屿.lnk'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\灵屿.lnk'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\灵屿设置.lnk'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\收集灵屿诊断.lnk'))
 foreach($path in $links){if((Test-Path -LiteralPath $path) -and $shell.CreateShortcut($path).TargetPath -eq $exePath){Remove-Item -LiteralPath $path}}
 $runKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-Remove-ItemProperty -Path $runKey -Name Daozai -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Daozai' -ErrorAction SilentlyContinue
-foreach($name in @('daozai.exe','daozai-previous.exe','daozai-v0.2-backup.exe','THIRD_PARTY_NOTICES.txt','LICENSE','uninstall.ps1','收集灵屿诊断.cmd','scripts\collect-diagnostics.ps1')){
+Remove-ItemProperty -Path $runKey -Name LumiIsle -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LumiIsle' -ErrorAction SilentlyContinue
+foreach($name in @('LumiIsle.exe','LumiIsle-previous.exe','THIRD_PARTY_NOTICES.txt','LICENSE','uninstall.ps1','收集灵屿诊断.cmd','scripts\collect-diagnostics.ps1')){
     $path=Join-Path $installDir $name;if(Test-Path -LiteralPath $path){Remove-Item -LiteralPath $path}
 }
 $tools=Join-Path $installDir 'scripts'

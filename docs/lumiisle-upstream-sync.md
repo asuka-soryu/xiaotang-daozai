@@ -1,7 +1,7 @@
 # LumiIsle upstream sync
 
-LumiIsle follows the Daozai source repository while keeping its product identity
-and release decisions independent.
+LumiIsle follows the Daozai source repository while keeping its product identity,
+installation, update channel, and release decisions independent.
 
 ## Remotes and branches
 
@@ -10,6 +10,14 @@ and release decisions independent.
 - Keep `upstream/main` as the untouched Daozai history.
 - Maintain LumiIsle changes on its own branch. Do not develop product changes
   directly on a branch that tracks `upstream/main`.
+- The production executable is `LumiIsle.exe`; installer, profile, updater,
+  registry and release asset names must remain LumiIsle-specific.
+- The application checks only releases published in `asuka-soryu/xiaotang-daozai`.
+  Never point the production updater at Daozai GitHub or Gitee releases.
+- Prefer `%APPDATA%\LumiIsle` when it contains `settings.txt`. Otherwise
+  reuse an existing `%LOCALAPPDATA%\LumiIsle\settings.txt` in place.
+- Keep automatic checks disabled during integration. Verify manual checks,
+  Windows product metadata and both installer test suites after syncing.
 
 ## Updating
 

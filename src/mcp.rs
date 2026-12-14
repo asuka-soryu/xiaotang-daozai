@@ -337,7 +337,7 @@ fn call_island(request: Request) -> Outcome {
 }
 
 pub(crate) fn client_config(codex: bool) -> String {
-    let path = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("daozai.exe"));
+    let path = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("LumiIsle.exe"));
     let path = path.to_string_lossy();
     if codex {
         format!("[mcp_servers.daozai]\ncommand = {}\nargs = [\"--mcp\"]\n", json!(path))

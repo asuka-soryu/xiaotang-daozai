@@ -22,8 +22,8 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 use chrono::{Datelike, NaiveDate};
 
-pub const SERVICE: &str = "Daozai.Calendar";
-const TASK_SERVICE: &str = "Daozai.Calendar.Tasks";
+pub const SERVICE: &str = "LumiIsle.Calendar";
+const TASK_SERVICE: &str = "LumiIsle.Calendar.Tasks";
 /// 开启自动同步时每 5 分钟更新一次。
 const SYNC_SECS: u64 = 300;
 /// 只取未来 24 小时。

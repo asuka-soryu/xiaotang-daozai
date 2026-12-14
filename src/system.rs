@@ -1122,7 +1122,7 @@ mod tests {
         assert!(text_data_object("a\0b").is_err());
         unsafe {
             OleInitialize(None).unwrap();
-            let data = text_data_object("岛仔🌦\n一\r\n二").unwrap();
+            let data = text_data_object("灵屿🌦\n一\r\n二").unwrap();
             let mut storage = data.GetData(&text_format()).unwrap();
             let mem = storage.u.hGlobal;
             let ptr = GlobalLock(mem);
@@ -1132,7 +1132,7 @@ mod tests {
             ReleaseStgMedium(&mut storage);
             drop(data);
             OleUninitialize();
-            assert_eq!(text, "岛仔🌦\r\n一\r\n二");
+            assert_eq!(text, "灵屿🌦\r\n一\r\n二");
         }
     }
 

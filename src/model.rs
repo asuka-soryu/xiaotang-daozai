@@ -116,7 +116,33 @@ pub fn config_dir() -> PathBuf {
     if let Ok(root) = std::env::var("DAOZAI_DATA_DIR") {
         return PathBuf::from(root);
     }
-    env_dir("APPDATA").join("LumiIsle")
+    static PROFILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    PROFILE.get_or_init(|| lumiisle_profile(env_dir("APPDATA"), env_dir("LOCALAPPDATA"))).clone()
+}
+
+fn lumiisle_profile(roaming: PathBuf, local: PathBuf) -> PathBuf {
+    let current = roaming.join("LumiIsle");
+    let previous = local.join("LumiIsle");
+    if !current.join("settings.txt").exists() && previous.join("settings.txt").is_file() {
+        return previous;
+    }
+    current
+}
+
+#[test]
+fn lumiisle_profile_keeps_existing_settings() {
+    let root = std::env::temp_dir().join(format!("lumi-profile-{}", std::process::id()));
+    let local = root.join("Local/LumiIsle");
+    let roaming = root.join("Roaming/LumiIsle");
+    let select = || lumiisle_profile(root.join("Roaming"), root.join("Local"));
+    fs::create_dir_all(local.join("Updates")).unwrap();
+    assert_eq!(select(), roaming);
+    fs::write(local.join("settings.txt"), "pet=0").unwrap();
+    assert_eq!(select(), local);
+    fs::create_dir_all(&roaming).unwrap();
+    fs::write(roaming.join("settings.txt"), "pet=1").unwrap();
+    assert_eq!(select(), roaming);
+    fs::remove_dir_all(root).unwrap();
 }
 
 fn read_kv(path: &Path) -> Vec<(String, String)> {
