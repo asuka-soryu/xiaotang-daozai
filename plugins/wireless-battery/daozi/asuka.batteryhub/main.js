@@ -189,7 +189,7 @@ function details(list, title, note, stamp, page) {
             .map(([icon,line]) => [icon,Array.from((line||"").replace(/[\x00-\x1f\x7f-\x9f]/g," ").trim()).slice(0,96).join("")])
             .filter(([,line]) => line);
         const lines = info.map(([,line])=>line);
-        rows.push({rect:[center-cell/2+1,1,cell-2,height-2],r:8,fill:"#FFFFFF08",
+        rows.push({rect:[center-cell/2+1,1,cell-2,height-2],r:8,fill:"#00000000",
             hit:{action:`device_${start+i}`},hover:{fill:"#80DFFF29",details_placement:"below",details:lines,details_icons:info.map(([icon])=>icon)}},
             ring(d,center-size/2,3,size,true),
             text(d.value,center,56,11,"$text",44,"center"),
