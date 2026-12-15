@@ -65,6 +65,7 @@ static FG_CHANGED: AtomicBool = AtomicBool::new(false);
 static DISPLAY_CHANGED: AtomicBool = AtomicBool::new(false);
 // 前台事件在安装钩子的 UI 线程上派发。
 thread_local! {
+    static PRIMARY_EVENTS: std::cell::RefCell<Vec<((i32,i32),bool)>> = const { std::cell::RefCell::new(Vec::new()) };
     static FG_CONTEXT: std::cell::RefCell<Option<eframe::egui::Context>> = const { std::cell::RefCell::new(None) };
     static CLICK_THROUGH_HOLD: std::cell::Cell<ClickThroughHold> = std::cell::Cell::new(ClickThroughHold::default());
     static ISLAND_HOTKEY: std::cell::Cell<Option<(HWND, i32, KeyCombination)>> = const { std::cell::Cell::new(None) };
@@ -456,6 +457,8 @@ fn apply_outline_with_feather(hwnd:HWND,key:&[i32],redraw:bool,feather:bool,[x,y
     }
 }
 
+pub fn take_primary_events() -> Vec<((i32,i32),bool)> { PRIMARY_EVENTS.take() }
+
 /// 命中区外 `HTTRANSPARENT`（鼠标投给下层窗口），命中区内 `HTCLIENT`。
 unsafe extern "system" fn subclass(
     hwnd: HWND,
@@ -465,6 +468,11 @@ unsafe extern "system" fn subclass(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    if matches!(msg,WM_LBUTTONDOWN|WM_LBUTTONDBLCLK|WM_LBUTTONUP) {
+        let point=GetMessagePos();
+        PRIMARY_EVENTS.with_borrow_mut(|events|events.push(((point as i16 as i32,(point>>16) as i16 as i32),msg!=WM_LBUTTONUP)));
+        FG_CONTEXT.with_borrow(|ctx|{if let Some(ctx)=ctx {ctx.request_repaint_of(eframe::egui::ViewportId::ROOT);}});
+    }
     if msg == WM_HOTKEY && ISLAND_HOTKEY.get().is_some_and(|(owner, id, _)| owner == hwnd && wp.0 == id as usize) {
         ISLAND_HOTKEY_PRESSED.set(!ISLAND_HOTKEY_PRESSED.get());
         FG_CONTEXT.with_borrow(|context| {
@@ -903,11 +911,11 @@ impl Window {
     /// 使用目标屏幕的物理坐标定位，并在缩放、岛体大小、水平位置或屏幕连接变化后重新校正。
     /// `scale` 是主窗口的实际像素比（系统 DPI × 岛体大小），画布按它同步调整物理尺寸。
     /// `shift` 是 OLED 像素偏移的位移（物理像素），按当前停靠画面的屏幕余量收窄后叠加。
-    pub fn place_on_display(&mut self, scale:f32, bounds:crate::display_layout::Bounds, offset:f32, dock:crate::model::Dock, shift:(i32,i32), horizontal_width:f32)->bool {
+    pub fn place_on_display(&mut self, scale:f32, bounds:crate::display_layout::Bounds, offset:f32, dock:crate::model::Dock, shift:(i32,i32), horizontal_width:f32, floating:Option<(i32,i32)>)->bool {
         unsafe {
             let horizontal_width=horizontal_width.max(crate::app::WIN_W);
             // 顶部：水平居中 + 水平偏移；左右：贴边 + 竖直偏移，画布换成竖向的大小。
-            let origin=if dock.is_side() {
+            let origin=if floating.is_some() {floating} else if dock.is_side() {
                 crate::display_layout::side_origin(bounds,dock,(crate::side_dock::SIDE_W,crate::side_dock::SIDE_H),crate::side_dock::SIDE_HALF_EXTENT,scale,offset)
             } else {crate::display_layout::horizontal_origin_for_width(bounds,dock,scale,offset,horizontal_width)};
             let Some((x,y))=origin else{return false;};

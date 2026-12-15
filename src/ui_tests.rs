@@ -2098,6 +2098,64 @@ fn bottom_dock_hover_opens_upward_with_stable_edge_and_visible_header() {
 }
 
 #[test]
+fn floating_immediate_hover_header_hold_and_disconnect() {
+    use crate::{display_layout::{Bounds,Display},model::Settings};
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let a=Bounds{left:-1920,top:0,right:0,bottom:1080};
+    let b=Bounds{left:0,top:-240,right:2560,bottom:1200};
+    let mut h=H::new();
+    h.app.displays=vec![
+        Display{id:"A".into(),label:"A".into(),bounds:a,work:a,auto_bottom:0,primary:true,dpi:96,refresh_millihertz:60_000},
+        Display{id:"B".into(),label:"B".into(),bounds:b,work:b,auto_bottom:0,primary:false,dpi:144,refresh_millihertz:60_000},
+    ];
+    h.app.settings.floating=true;
+    h.app.settings.floating_display="A".into();
+    h.app.settings.save();
+    let start=Pos2::new(960.,21.);
+    island_drag_frame(&mut h,a,1.,Some(start),None);
+    assert!(h.app.open, "hover starts opening on the first frame");
+    for _ in 0..60 {island_drag_frame(&mut h,a,1.,Some(start),None);}
+    island_drag_frame(&mut h,a,1.,Some(start),Some(true));
+    island_drag_frame(&mut h,a,1.,Some(start),Some(false));
+    assert!(!h.app.dragging_position(), "a short click does not pick up the panel");
+    island_drag_frame(&mut h,a,1.,Some(start),Some(true));
+    for _ in 0..5 {island_drag_frame(&mut h,a,1.,Some(start),None);}
+    assert!(!h.app.dragging_position(), "the original hold time must elapse");
+    for _ in 0..40 {island_drag_frame(&mut h,a,1.,Some(start),None);}
+    assert!(h.hit.height()<50., "the panel collapses once picked up");
+    assert!(h.app.dragging_position());
+    island_drag_frame(&mut h,a,1.,Some(Pos2::new(1924.,400.)),None);
+    assert_eq!(h.app.placement_display(),"A");
+    island_drag_frame(&mut h,a,1.,Some(Pos2::new(2500.,450.)),None);
+    assert_eq!(h.app.placement_display(),"B");
+    assert_eq!(Settings::load().floating_display,"A");
+    let second=h.app.displays.pop().unwrap();
+    island_drag_frame(&mut h,a,1.,Some(start),Some(false));
+    assert_eq!(h.app.placement_display(),"A");
+    assert!(!h.app.dragging_position());
+    h.app.displays.push(second);
+    for _ in 0..60 {island_drag_frame(&mut h,a,1.,None,None);}
+    for _ in 0..60 {island_drag_frame(&mut h,a,1.,Some(start),None);}
+    island_drag_frame(&mut h,a,1.,Some(start),Some(true));
+    for _ in 0..40 {island_drag_frame(&mut h,a,1.,Some(start),None);}
+    assert!(h.app.dragging_position());
+    island_drag_frame(&mut h,a,1.,Some(Pos2::new(2500.,450.)),Some(false));
+    let saved=Settings::load();
+    assert_eq!(saved.floating_display,"B");
+    assert_eq!(saved.floating_position,h.app.settings.floating_position);
+    assert_eq!(saved.display_id,"");
+    assert!(saved.floating);
+    let origin=h.app.floating_origin(&h.app.displays[1],WIN_W,1.5).unwrap();
+    assert!((origin.0+480-580).abs()<=1);
+    assert!((origin.1+32-450).abs()<=1);
+    assert!(h.hit.height()<50.);
+    for _ in 0..60 {island_drag_frame(&mut h,b,1.5,None,None);}
+    for _ in 0..20 {island_drag_frame(&mut h,b,1.5,Some(Pos2::new(1280./1.5,21.)),None);}
+    assert!(h.hit.height()>100.);
+    assert_eq!(Settings::load().floating_position,saved.floating_position);
+}
+
+#[test]
 fn island_position_drag_crosses_shared_edge_and_persists_target(){
     use crate::{display_layout::{Bounds,Display},model::{Dock,Settings}};
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());

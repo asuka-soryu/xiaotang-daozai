@@ -52,7 +52,7 @@ struct Shell {
     #[cfg(windows)]
     horizontal_width: f32,
     /// 上次定位时的目标屏幕、水平位置与 OLED 像素偏移；变化后立即重新定位，不等下一次轮询。
-    placement_key: (String, i32, daozai::model::Dock, bool, (i32, i32)),
+    placement_key: (String, i32, daozai::model::Dock, bool, (i32, i32), Option<(i32,i32)>),
     /// OLED 像素偏移当前实际使用的位移；展开、拖拽、隐藏时保持不变。
     #[cfg(windows)]
     oled_shift: (i32, i32),
@@ -284,6 +284,10 @@ impl Shell {
         daozai::renderer::set_compat_dx12(cc.wgpu_render_state.as_ref().is_some_and(|state|state.adapter.get_info().backend==eframe::wgpu::Backend::Dx12));
         diagnostics::startup("加载本地配置");
         let mut app = App::new(&cc.egui_ctx, Options::default());
+        if !daozai::model::config_dir().join("settings.txt").exists() {
+            app.settings.floating=true;
+            app.settings.save();
+        }
         #[cfg(all(windows, feature = "sdk-material"))]
         let material_debug = daozai::material::debug_requested();
         app.render_compat_running=running_compat;
@@ -416,7 +420,7 @@ impl Shell {
             placement_scale: 0.0,
             #[cfg(windows)] placed_bounds:None,
             #[cfg(windows)] horizontal_width:app::WIN_W,
-            placement_key: (String::new(), 0, daozai::model::Dock::Top, true, (0, 0)),
+            placement_key: (String::new(), 0, daozai::model::Dock::Top, true, (0, 0), None),
             #[cfg(windows)]
             oled_shift: (0, 0),
             win_x: 0.0,
@@ -612,7 +616,7 @@ impl Shell {
                 #[cfg(not(windows))] {false}
             },
             browser_at_top: {
-                #[cfg(windows)] {if self.app.settings.browser_minimal {self.native.as_mut().and_then(|native|native.browser_at_top(&self.app.settings))}else{None}}
+                #[cfg(windows)] {if !self.app.settings.floating && self.app.settings.browser_minimal {self.native.as_mut().and_then(|native|native.browser_at_top(&self.app.settings))}else{None}}
                 #[cfg(not(windows))] {None}
             },
             media: self.media.lock().map(|m| m.clone()).unwrap_or_default(),
@@ -646,7 +650,21 @@ impl eframe::App for Shell {
         self.poll_tray();
         input.predicted_dt=self.interaction_interval.as_secs_f32();
         if self.native.is_none() {return;}
-        let size=if self.app.settings.dock.is_side() {
+        // A cropped window can receive a press before winit knows the local pointer.
+        let buttons=daozai::native::take_primary_events();
+        if self.app.settings.floating && !buttons.is_empty() {
+            let scale=ctx.pixels_per_point();
+            if let Some(origin)=self.native.as_ref().and_then(|w|w.logical_origin(scale)) {
+                for ((x,y),pressed) in buttons {
+                    if !input.events.iter().any(|event| matches!(event,egui::Event::PointerButton{button:egui::PointerButton::Primary,pressed:p,..} if *p==pressed)) {
+                        let pos=egui::pos2(x as f32/scale-origin.x,y as f32/scale-origin.y);
+                        let event=egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed,modifiers:input.modifiers};
+                        if pressed {input.events.insert(0,event);} else {input.events.push(event);}
+                    }
+                }
+            }
+        }
+        let size=if self.app.dock().is_side() {
             egui::vec2(daozai::side_dock::SIDE_W,daozai::side_dock::SIDE_H)
         } else {
             let width = self.next_horizontal_width(ctx.pixels_per_point());
@@ -726,7 +744,7 @@ impl eframe::App for Shell {
         #[cfg(windows)]
         let offset=self.app.placement_offset();
         #[cfg(windows)]
-        let shift=self.oled_shift;
+        let shift=if self.app.settings.floating {(0,0)} else {self.oled_shift};
         // 拖动时位置不取整，按万分之一比例比较，窗口逐帧平滑跟随。
         #[cfg(windows)]
         let display_changed=self.native.as_ref().is_some_and(|w|w.take_display_change());
@@ -736,7 +754,7 @@ impl eframe::App for Shell {
             self.placement_at=PollClock::default();
         }
         #[cfg(windows)]
-        let placement_key=(self.app.settings.display_id.clone(),(offset*10000.0).round() as i32,self.app.settings.dock,self.app.settings.avoids_top_bar(),shift);
+        let mut placement_key=(self.app.placement_display().to_owned(),(offset*10000.0).round() as i32,self.app.dock(),self.app.settings.avoids_top_bar(),shift,None);
         #[cfg(windows)]
         let refresh=self.placement_at.ready(Duration::from_secs(1));
         #[cfg(windows)]
@@ -745,7 +763,7 @@ impl eframe::App for Shell {
             self.app.displays=daozai::display_layout::connected();
         }
         #[cfg(windows)]
-        let display=daozai::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
+        let display=daozai::display_layout::selected(&self.app.displays,self.app.placement_display());
         #[cfg(windows)]
         {
             let period=display.map_or(daozai::display_layout::DEFAULT_INTERACTION_INTERVAL,|d|d.interaction_interval());
@@ -767,18 +785,25 @@ impl eframe::App for Shell {
         }
         mark!("帧间隔等待");
         #[cfg(windows)]
-        let bounds=display.map(|d|d.dock_bounds(self.app.settings.dock,self.app.settings.avoids_top_bar()));
+        let bounds=display.map(|d|if self.app.settings.floating {daozai::floating_layout::work_area(d)}
+            else {d.dock_bounds(self.app.dock(),self.app.settings.avoids_top_bar())});
         #[cfg(windows)]
-        if self.app.settings.dock==daozai::model::Dock::Bottom && display.is_some_and(|d|d.auto_bottom!=0) && !self.hidden {
+        let moving_display=self.app.settings.floating || self.placed && (self.app.dragging_position() || self.placement_key.0!=placement_key.0);
+        #[cfg(windows)]
+        let scale=display.filter(|_|moving_display).map_or(ctx.pixels_per_point(),|d|d.scale(self.app.settings.island_scale()*ctx.zoom_factor()));
+        #[cfg(windows)]
+        let floating=display.and_then(|d|self.app.floating_origin(d,self.horizontal_width,scale));
+        #[cfg(windows)]
+        {placement_key.5=floating;}
+        #[cfg(windows)]
+        if self.app.dock()==daozai::model::Dock::Bottom && display.is_some_and(|d|d.auto_bottom!=0) && !self.hidden {
             ctx.request_repaint_after(Duration::from_millis(32));
         }
         #[cfg(windows)]
         if !self.placed || refresh || self.placed_bounds!=bounds || self.placement_scale!=ctx.pixels_per_point() || self.placement_key!=placement_key {
             self.placement_scale=ctx.pixels_per_point();
-            let moving_display=self.placed && (self.app.dragging_position() || self.placement_key.0!=placement_key.0);
             self.placement_key=placement_key;
-            let scale=display.filter(|_|moving_display).map_or(self.placement_scale,|d|d.scale(self.app.settings.island_scale()*ctx.zoom_factor()));
-            if bounds.is_some_and(|b|self.native.as_mut().is_some_and(|w|w.place_on_display(scale,b,offset,self.app.settings.dock,shift,self.horizontal_width))) {
+            if bounds.is_some_and(|b|self.native.as_mut().is_some_and(|w|w.place_on_display(scale,b,offset,self.app.dock(),shift,self.horizontal_width,floating))) {
                 self.placed_bounds=bounds;
                 if !self.placed {
                     diagnostics::startup("目标屏幕物理坐标定位完成，已请求显示");
@@ -823,7 +848,7 @@ impl eframe::App for Shell {
                 self.system_state=new;
                 self.system_ready=true;
             }
-            let island = daozai::display_layout::selected(&self.app.displays,&self.app.settings.display_id).map(|d|d.bounds);
+            let island = daozai::display_layout::selected(&self.app.displays,self.app.placement_display()).map(|d|d.bounds);
             self.hidden = daozai::system::fullscreen(foreground_changed)
                 .is_some_and(|active| active.hides_island(&self.app.settings, island, self.app.dragging_position()));
             // 毛玻璃：在岛体左右两侧和画布底边（都在窗口区域之外）取样，估计岛背后的明暗。
@@ -1026,7 +1051,7 @@ impl eframe::App for Shell {
                 let width = self.horizontal_width;
                 #[cfg(not(windows))]
                 let width = app::WIN_W;
-                let size=if self.app.settings.dock.is_side() {egui::vec2(daozai::side_dock::SIDE_W,daozai::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
+                let size=if self.app.dock().is_side() {egui::vec2(daozai::side_dock::SIDE_W,daozai::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
                 let win = egui::Rect::from_min_size(ui.max_rect().min,size);
                 let mut draw = || self.app.frame(ui, win, &env);
                 #[cfg(all(windows, feature = "sdk-material"))]
@@ -1040,7 +1065,7 @@ impl eframe::App for Shell {
         #[cfg(windows)]
         self.mcp.poll(&mut self.app, ctx, env.screen_locked);
         #[cfg(windows)]
-        if !self.app.settings.dock.is_side() && self.next_horizontal_width(ctx.pixels_per_point()) != self.horizontal_width {
+        if !self.app.dock().is_side() && self.next_horizontal_width(ctx.pixels_per_point()) != self.horizontal_width {
             ctx.request_repaint();
         }
         let draw_cost=frame_start.elapsed()-pre_cost;
@@ -1074,10 +1099,12 @@ impl eframe::App for Shell {
                     let target=daozai::oled_shift::shift(true,self.app.settings.dock,self.t0.elapsed());
                     daozai::oled_shift::toward(self.oled_shift,target)
                 } else {self.oled_shift};
-            if shift!=self.oled_shift {
+            if self.app.settings.floating {
+                self.oled_shift=(0,0);
+            } else if shift!=self.oled_shift {
                 self.oled_shift=shift;
                 let display=daozai::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
-                if display.is_some_and(|d|self.native.as_mut().is_some_and(|w|w.place_on_display(ctx.pixels_per_point(),d.dock_bounds(self.app.settings.dock,self.app.settings.avoids_top_bar()),self.app.placement_offset(),self.app.settings.dock,shift,self.horizontal_width))) {
+                if display.is_some_and(|d|self.native.as_mut().is_some_and(|w|w.place_on_display(ctx.pixels_per_point(),d.dock_bounds(self.app.settings.dock,self.app.settings.avoids_top_bar()),self.app.placement_offset(),self.app.settings.dock,shift,self.horizontal_width,None))) {
                     self.placement_key.4=shift;
                 }
                 ctx.request_repaint();
@@ -1181,17 +1208,17 @@ impl eframe::App for Shell {
             if let Some(wait)=wait {
                 ctx.request_repaint_after(wait);
             }
-            let pill_hover=(interactive && out.resident_clip.is_some()
+            let pill_hover=(!self.app.settings.floating && interactive && out.resident_clip.is_some()
                 && self.app.settings.island_shape==daozai::model::IslandShape::Pill).then_some(out.hit);
             let outside_hover_cursor=env.desktop_cursor.filter(|_| interactive && out.watch_outside_hover);
             let hover_start=Instant::now();
-            native.watch_outside_hover(pill_hover,outside_hover_cursor,ppp,self.app.settings.dock);
+            native.watch_outside_hover(pill_hover,outside_hover_cursor,ppp,self.app.dock());
             let now=Instant::now();
             native_cost=now-native_start;
             window_timings=Some((timings,hover_start-repaint_start,now-hover_start));
             _frame.root_window_offset=native.paint_offset();
             native.set_page_scroll_area(out.page_scroll_area.filter(|_| interactive && out.expanded),ppp);
-            if !self.hidden && self.app.settings.dock==daozai::model::Dock::Top {
+            if !self.hidden && !self.app.settings.floating && self.app.settings.dock==daozai::model::Dock::Top {
                 let on_top=self.app.settings.avoid_top_bar && self.app.settings.top_bar_on_top;
                 if let Some(display)=daozai::display_layout::selected(&self.app.displays,&self.app.settings.display_id)
                     .filter(|_|on_top || out.top_bar_notice.is_some()) {

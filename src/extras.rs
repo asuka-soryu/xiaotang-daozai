@@ -3161,8 +3161,10 @@ impl App {
                             self.plugins.appearance_picker(ui,crate::sdk_spike::local::appearance_assets::Kind::Icon,None);
                             ui.separator();
                             let shapes:Vec<(model::IslandShape,&str)>=model::IslandShape::ALL.iter().map(|s|(*s,s.label())).collect();
-                            settings_control_row_right(ui,crate::tr!("形状", "Shape"),|ui|{settings_segmented(ui,&mut self.settings.island_shape,&shapes,64.0);});
-                            settings_hint(ui,self.settings.island_shape.description());
+                            if !self.settings.floating {
+                                settings_control_row_right(ui,crate::tr!("形状", "Shape"),|ui|{settings_segmented(ui,&mut self.settings.island_shape,&shapes,64.0);});
+                                settings_hint(ui,self.settings.island_shape.description());
+                            }
                             ui.separator();
                             settings_control_row(ui,crate::tr!("大小", "Size"),56.0,|ui|{
                                 ui.horizontal_wrapped(|ui|{
@@ -3199,16 +3201,27 @@ impl App {
                     }
                     SETTINGS_TAB_POSITION=>{
                         settings_card(ui,|ui|{
-                            let selected=self.displays.iter().find(|d|d.id==self.settings.display_id);
-                            let label=if self.settings.display_id.is_empty(){crate::tr!("跟随主屏", "Primary Display")}else{selected.map_or(crate::tr!("所选屏幕未连接", "Display disconnected"),|d|d.label.as_str())};
+                            settings_control_row_right(ui,crate::tr!("位置模式","Placement"),|ui|{
+                                settings_segmented(ui,&mut self.settings.floating,&[(false,crate::tr!("沿边停靠","Docked")),(true,crate::tr!("自由悬浮","Floating"))],88.0);
+                            });
+                            let display_id=if self.settings.floating {&mut self.settings.floating_display} else {&mut self.settings.display_id};
+                            let selected=self.displays.iter().find(|d|d.id==*display_id);
+                            let label=if display_id.is_empty(){crate::tr!("跟随主屏", "Primary Display")}else{selected.map_or(crate::tr!("所选屏幕未连接", "Display disconnected"),|d|d.label.as_str())};
                             settings_control_row(ui,crate::tr!("显示屏", "Display"),56.0,|ui|{
                                 egui::ComboBox::from_id_salt("island-display").selected_text(label).width(ui.available_width().min(300.0)).truncate().show_ui(ui,|ui|{
-                                    ui.selectable_value(&mut self.settings.display_id,String::new(),crate::tr!("跟随主屏", "Primary Display"));
-                                    for display in &self.displays {ui.selectable_value(&mut self.settings.display_id,display.id.clone(),&display.label);}
+                                    ui.selectable_value(display_id,String::new(),crate::tr!("跟随主屏", "Primary Display"));
+                                    for display in &self.displays {ui.selectable_value(display_id,display.id.clone(),&display.label);}
                                 }).response
                             });
                             // 只在所选屏幕断开时说明，平时不占位置。
-                            if !self.settings.display_id.is_empty()&&selected.is_none(){settings_hint(ui,crate::tr!("暂时显示在主屏，重新连接所选屏幕后自动恢复。", "Using the primary display until the selected display reconnects."));}
+                            if !display_id.is_empty()&&selected.is_none(){settings_hint(ui,crate::tr!("暂时显示在主屏，重新连接所选屏幕后自动恢复。", "Using the primary display until the selected display reconnects."));}
+                            if self.settings.floating {
+                                if ui.button(crate::tr!("恢复默认位置","Reset position")).clicked() {
+                                    self.settings.floating_position=Default::default();
+                                    self.settings.floating_display.clear();
+                                }
+                                return;
+                            }
                             ui.separator();
                             // 停靠边缘：上下为横向；左右为竖向排列，展开面板从边缘滑出。
                             let docks:Vec<(crate::model::Dock,&str)>=crate::model::Dock::ALL.iter().map(|d|(*d,d.label())).collect();

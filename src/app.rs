@@ -68,6 +68,7 @@ pub const CANVAS_W: f32 = WIN_W + 320.0; // 保留右侧通知及阴影的完整
 pub const WIN_H: f32 = 378.0 + PAGE_SHORTCUT_ROW_H; // 性能页展开 360 高，再留出投影
 /// 胶囊皮肤与屏幕顶边的间隙。
 pub const PILL_GAP: f32 = 6.0;
+mod floating_gesture;
 
 /// 胶囊的柔和投影：四周都有，多层叠加近似高斯。
 /// 圆角矩形一圈轮廓点（顺时针、首尾闭合），用于沿胶囊外形逐段着色。
@@ -959,6 +960,7 @@ pub struct App {
     pub hover_lock: bool,
     pub(crate) reveal: f32,
     position_drag: Option<PositionDrag>,
+    floating_drag: Option<floating_gesture::Drag>,
     /// 拖动中和松手落位期间的窗口位置（未取整），落定后回到 `settings.island_offset`。
     drag_glide: Option<anim::Spring>,
     /// 拿起程度 0..1（可略过冲）与速度拉伸量，只影响岛体外形，不影响展开进度。
@@ -1257,6 +1259,7 @@ impl App {
             hold_slot: 0.0,
             reveal: 0.0,
             position_drag: None,
+            floating_drag: None,
             drag_glide: None,
             seam_guide:0.0, crossed_at:f64::NEG_INFINITY,
             drag_lift: anim::Spring::new(0.0, LIFT_K.0, LIFT_K.1),
@@ -2606,7 +2609,7 @@ impl App {
         self.island_lyric_layout=Some(galley);
     }
 
-    pub(crate) fn effective_minimal(&self)->bool {self.settings.minimal || self.browser_minimal_active}
+    pub(crate) fn effective_minimal(&self)->bool {!self.settings.floating && (self.settings.minimal || self.browser_minimal_active)}
     pub(crate) fn pet_enabled(&self)->bool {self.settings.pet && !self.effective_minimal() && !self.side()}
     pub(crate) fn pet_space(&self)->f32 {if self.pet_enabled(){44.0}else{0.0}}
     fn lyric_focus_space(&self)->f32 {if self.pomo.running{crate::focus_bar::LYRIC_WIDTH+10.0}else{0.0}}
@@ -2914,7 +2917,7 @@ impl App {
         self.update_island_lyric_layout(&ctx);
 
         // 胶囊皮肤悬浮在屏幕顶边下方。
-        let pill = self.settings.island_shape==model::IslandShape::Pill;
+        let pill = self.settings.floating || self.settings.island_shape==model::IslandShape::Pill;
         let top = win.top() + if pill { PILL_GAP } else { 0.0 };
         let bottom=self.dock()==model::Dock::Bottom;
         let orient=|r:Rect| if bottom {
@@ -3110,6 +3113,9 @@ impl App {
         #[cfg(feature="sdk-js")]
         let page_hover = page_hover && (self.open || self.pinned_displays.is_empty()
             || !env.cursor.is_some_and(|point|self.pinned_entry_rects.iter().any(|(edge,rect)|*edge==dock && rect.contains(point))));
+        if self.floating_drag.is_some() {
+            self.update_floating(&ctx,env);
+        }
         #[cfg(feature="sdk-js")]
         self.pinned_entry_rects.clear();
         let was_open = self.open;
@@ -3674,6 +3680,7 @@ impl App {
     fn hit_rect(&self, cx: f32, top: f32, p: f32) -> Rect {
         let r=self.hit_rect_base(cx,top,p);
         // 胶囊离屏幕顶边有一段空隙：把光标推到屏幕最顶端也要能唤出岛。
+        if self.settings.floating {return r;}
         if self.settings.island_shape==model::IslandShape::Pill {Rect::from_min_max(Pos2::new(r.left(),r.top()-PILL_GAP),r.max)} else {r}
     }
 
@@ -4043,7 +4050,7 @@ impl App {
     fn paint_body(&self,painter:&egui::Painter,rect:Rect,flare:f32,flare_h:f32,radius:f32,feather:f32) -> egui::layers::ShapeIdx {
         let skin=self.effective_skin();
         if skin==model::Skin::Fluid {
-            let pill=self.settings.island_shape==model::IslandShape::Pill;
+            let pill=self.settings.floating || self.settings.island_shape==model::IslandShape::Pill;
             let (map,frame)=shape::EdgeMap::of(rect,if pill {model::Dock::Top}else{self.dock()});
             let mut rows=shape::sections(frame,flare,flare_h,radius);
             if pill {
@@ -4062,7 +4069,7 @@ impl App {
             }
             return painter.add(egui::Shape::mesh(mesh));
         }
-        if self.settings.island_shape==model::IslandShape::Pill {
+        if self.settings.floating || self.settings.island_shape==model::IslandShape::Pill {
             let radius=radius.min(rect.height().min(rect.width())*0.5);
             let fill = painter.rect_filled(rect,radius,self.glass_fill());
             if skin.is_glass() && rect.height()>=10.0 {
@@ -4321,10 +4328,11 @@ impl App {
         Some(bounds)
     }
 
-    pub fn dragging_position(&self)->bool {self.position_drag.is_some()}
+    pub fn dragging_position(&self)->bool {self.position_drag.is_some() || self.floating_drag.is_some()}
 
     /// 拖动中和落位期间窗口使用的位置（-1 … 1，不取整）；其余时候就是保存的位置。
     pub fn placement_offset(&self)->f32 {
+        if self.settings.floating {return 0.0;}
         let limit=model::ISLAND_OFFSET_MAX as f32;
         self.drag_glide.map_or(self.settings.island_offset_ratio(),|g|(g.pos/limit).clamp(-1.0,1.0))
     }
@@ -4361,7 +4369,7 @@ impl App {
     /// 悬停状态机：意图缓冲 → 弹簧展开 → 离开延迟 → 临界阻尼收起；全程可打断。
     fn morph(&mut self, want: bool, close_now: bool, t: f64, dt: f32) {
         let (bw, bh) = self.base_size();
-        if self.fullscreen_hidden || self.position_drag.is_some() {
+        if self.fullscreen_hidden || self.dragging_position() {
             // 全屏期间清掉悬停意图，鼠标离开原区域后才重新接受悬停。
             self.open=false;
             self.hover_lock=true;
@@ -4381,6 +4389,7 @@ impl App {
             self.leave_since = None;
             let since = *self.hover_since.get_or_insert(t);
             let intent = self.settings.expand_speed.hover_delay(self.effective_minimal());
+            let intent = if self.settings.floating { 0.0 } else { intent };
             if !self.open && (self.drag_hot || t - since >= intent) {
                 self.expand_page();
                 if self.drag_hot {
@@ -4585,8 +4594,14 @@ impl App {
                     // 开始移动立即拿起；原地按住片刻也会拿起，先给反馈再移动。
                     let held=response.is_pointer_button_down_on() && base.ui.input(|i|i.pointer.primary_down() && i.pointer.press_start_time().is_some_and(|at|i.time-at>=LIFT_HOLD));
                     if response.is_pointer_button_down_on() {base.ui.ctx().request_repaint();}
-                    if response.drag_started_by(egui::PointerButton::Primary) || held {
-                        if let Some(start)=base.ui.input(|i|i.pointer.press_origin()) {self.start_position_drag(start,screen);}
+                    if held || (!self.settings.floating && response.drag_started_by(egui::PointerButton::Primary)) {
+                        if let Some(start)=base.ui.input(|i|i.pointer.press_origin()) {
+                            if self.settings.floating {
+                                self.start_floating_drag(ctx,env,start,Pos2::new(cx,base.origin.y));
+                            } else {
+                                self.start_position_drag(start,screen);
+                            }
+                        }
                     }
                 }
             }

@@ -42,8 +42,8 @@ impl SideItem {
 }
 
 impl App {
-    pub(crate) fn dock(&self) -> Dock { self.settings.dock }
-    pub(crate) fn side(&self) -> bool { self.settings.dock.is_side() }
+    pub fn dock(&self) -> Dock { if self.settings.floating { Dock::Top } else { self.settings.dock } }
+    pub(crate) fn side(&self) -> bool { self.dock().is_side() }
 
     /// 竖向胶囊里依次显示的内容。
     pub(crate) fn side_items(&self) -> Vec<SideItem> {
@@ -98,7 +98,7 @@ impl App {
     }
 
     fn side_gap(&self) -> f32 {
-        if self.settings.island_shape == IslandShape::Pill { PILL_GAP } else { 0.0 }
+        if self.settings.floating || self.settings.island_shape == IslandShape::Pill { PILL_GAP } else { 0.0 }
     }
 
     /// 宽 `w`、高 `h` 的岛体在画布 `win` 里的位置：上下停靠水平居中贴边，

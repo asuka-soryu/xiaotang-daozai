@@ -71,7 +71,9 @@ fn select_display_adapter(adapters:&[eframe::wgpu::Adapter],surface:Option<&efra
 pub(crate) fn island_monitor()->Option<isize> {
     use windows::Win32::{Foundation::POINT,Graphics::Gdi::{MonitorFromPoint,MONITOR_DEFAULTTOPRIMARY}};
     let displays=daozai::display_layout::connected();
-    let display=daozai::display_layout::selected(&displays,&daozai::model::Settings::load().display_id)?;
+    let settings=daozai::model::Settings::load();
+    let id=if settings.floating {&settings.floating_display} else {&settings.display_id};
+    let display=daozai::display_layout::selected(&displays,id)?;
     let b=display.bounds;
     let center=POINT{x:b.left+(b.right-b.left)/2,y:b.top+(b.bottom-b.top)/2};
     let monitor=unsafe{MonitorFromPoint(center,MONITOR_DEFAULTTOPRIMARY)};
