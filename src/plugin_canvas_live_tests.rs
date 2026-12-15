@@ -225,13 +225,14 @@ fn plugin_canvas_below_flips_at_bottom() {
 }
 
 #[test]
-#[ignore = "requires the sibling BatteryHub plugin checkout"]
 fn batteryhub_canvas_output_is_valid_and_keeps_four_column_geometry() {
     let runtime = rquickjs::Runtime::new().unwrap();
     let js = rquickjs::Context::full(&runtime).unwrap();
     let output: String = js.with(|js| {
-        js.eval::<(), _>(std::fs::read_to_string("../plugins/wireless-battery/daozi/asuka.batteryhub/main.js").unwrap())
-            .unwrap();
+        js.eval::<(), _>(include_str!(
+            "../plugins/wireless-battery/daozi/asuka.batteryhub/main.js"
+        ))
+        .unwrap();
         js.eval(
             r#"JSON.stringify(refresh({settings:{},now:1797500000000,source:{status:"ready",text:JSON.stringify({
                 schemaVersion:1,updatedAt:1797500000000,devices:["MelGeek MADE90 PW","Asuka 的 iPhone (2)","Logitech PRO X 2","Flydigi Apex 5","Test"].map((name,i)=>({
