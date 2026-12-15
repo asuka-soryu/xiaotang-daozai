@@ -1,5 +1,12 @@
 # 更新记录
 
+## v0.6.80
+
+- BatteryHub 插件 v1.4.0 每页显示最多四台设备。名称和型号居中，只有悬停时才显示背景高亮。
+- 灵屿画布支持跟随设备的详情浮层。悬停查看电量、状态、接收器、剩余时间和更新时间，点击设备查看电量历史。
+- Windows x64 用户可下载 `LumiIsle-Setup-v0.6.80-x64.exe`，或完整解压免安装包后运行 `LumiIsle.exe`。
+- 安装或更新灵屿不会覆盖已导入的本地插件。请在灵屿中导入安装目录下的 `BatteryHub\plugin.json`，也可以单独下载并解压 `BatteryHub-plugin-v1.4.0.zip` 后导入。数据源请选择由 BatteryHub 持续生成的 `%LOCALAPPDATA%\BatteryHub\lumiisle.json`。
+
 ## v0.6.79
 
 - 恢复「自由悬浮」。鼠标悬停展开后，按住顶栏空白处即可将灵屿拖到屏幕工作区内的任意位置。也可以切回「沿边停靠」。

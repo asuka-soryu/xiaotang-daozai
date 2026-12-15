@@ -21,12 +21,14 @@ try {
     $zip = Join-Path $dir "LumiIsle-$tag-windows-x64.zip"
     $sums = Join-Path $dir SHA256SUMS.txt
     $manifest = Join-Path $dir LumiIsle-update.json
-    foreach ($file in @($setup,$zip)) {
+    $pluginVersion = (Get-Content -Raw plugins/wireless-battery/daozi/asuka.batteryhub/plugin.json | ConvertFrom-Json).version
+    $pluginZip = Join-Path $dir "BatteryHub-plugin-v$pluginVersion.zip"
+    foreach ($file in @($setup,$zip,$pluginZip)) {
         $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content $sums) -cnotcontains "$hash  $([IO.Path]::GetFileName($file))") { throw "Checksum mismatch for $file" }
     }
     & "$PSScriptRoot/new-update-manifest.ps1" -Archive $zip -NotesFile $notes -OutputPath $manifest
-    $assets = @($setup,$zip,$sums,$manifest)
+    $assets = @($setup,$zip,$pluginZip,$sums,$manifest)
     gh release create $tag @assets -R $repo --verify-tag --draft --title "灵屿 LumiIsle $tag" --notes-file $notes
     if ($LASTEXITCODE) { throw 'Draft upload failed' }
     $draft = gh release view $tag -R $repo --json databaseId,isDraft,assets | ConvertFrom-Json

@@ -75,6 +75,14 @@ try {
     New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
     Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stagingDirectory 'LumiIsle.exe')
     Copy-Item -LiteralPath $adapter.FullName -Destination $stagingDirectory
+    $plugin = Join-Path $projectRoot 'plugins/wireless-battery/daozi/asuka.batteryhub'
+    $pluginVersion = (Get-Content -Raw -LiteralPath "$plugin/plugin.json" | ConvertFrom-Json).version
+    $pluginDir = New-Item -ItemType Directory -Path "$stagingDirectory/BatteryHub"
+    foreach ($name in @('plugin.json','main.js','cover.png','LICENSE')) {
+        Copy-Item -LiteralPath "$plugin/$name" -Destination $pluginDir.FullName
+    }
+    $pluginZip = Join-Path $outputDirectory "BatteryHub-plugin-v$pluginVersion.zip"
+    Compress-Archive -LiteralPath $pluginDir.FullName -DestinationPath $pluginZip
     # ZIP 保留给免安装使用和应用内更新；普通用户只需下载安装 EXE。
     @('LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object {
         Copy-Item -LiteralPath (Join-Path $projectRoot $_) -Destination $stagingDirectory -Recurse
@@ -86,7 +94,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
     $archive = Join-Path $outputDirectory "$packageName.zip"
     Compress-Archive -LiteralPath $stagingDirectory -DestinationPath $archive
-    @($setup, $archive) | ForEach-Object {
+    @($setup, $archive, $pluginZip) | ForEach-Object {
         $checksum = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
         "$checksum  $([IO.Path]::GetFileName($_))"
     } | Set-Content -LiteralPath (Join-Path $outputDirectory 'SHA256SUMS.txt') -Encoding ascii

@@ -2,7 +2,7 @@
   "id": "asuka.batteryhub",
   "name": "BatteryHub",
   "author": "Asuka",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "api": 1,
   "runtime": "js",
   "entry": "main.js",
