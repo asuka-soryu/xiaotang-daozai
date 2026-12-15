@@ -66,6 +66,7 @@ pub(crate) struct InteractionResponse {
     pub(crate) gained_focus: bool,
     pub(crate) canvas_animating: bool,
     pub(crate) canvas_scroll: Option<egui::Rect>,
+    pub(crate) canvas_popover: Option<egui::Rect>,
     pub(crate) form_scroll_areas: Vec<egui::Rect>,
     pub(crate) canvas_repaint: Option<std::time::Duration>,
 }

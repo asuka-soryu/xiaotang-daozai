@@ -62,7 +62,12 @@ fn frame(
     events: Vec<Event>,
     live: bool,
 ) -> (egui::FullOutput, LiveResult) {
-    let panel = Rect::from_min_size(Pos2::ZERO, vec2(419.0, 58.0 + canvas.height));
+    frame_with_space(ctx, canvas, time, revision, events, live, 0.0)
+}
+
+fn frame_with_space(ctx: &egui::Context, canvas: &Arc<Canvas>, time: f64, revision: u64,
+    events: Vec<Event>, live: bool, extra: f32) -> (egui::FullOutput, LiveResult) {
+    let panel = Rect::from_min_size(Pos2::ZERO, vec2(419.0, 58.0 + canvas.height + extra));
     let mut result = LiveResult::default();
     let output = ctx.run(
         RawInput {
@@ -177,6 +182,92 @@ fn plugin_canvas_hover_details_fit_even_when_the_page_is_short() {
     assert_eq!(texts.len(), 3);
     assert!(texts[2].ends_with('…'));
     assert!(result.hit.is_none());
+}
+
+#[test]
+fn plugin_canvas_below_details_are_centered_and_remain_open_over_the_popover() {
+    let canvas = Arc::new(Canvas::parse(json!({
+        "height": 180,
+        "nodes": [{
+            "rect":[120,0,100,70], "fill":"#FFFFFF0A","hit":{"action":"show"},
+            "hover":{"details_placement":"below","details":["设备名称","电量：83%"]}
+        }]
+    })).unwrap());
+    let ctx = egui::Context::default();
+    theme::load_fonts(&ctx);
+    let (output, _) = frame(&ctx, &canvas, 1.0, 1, vec![Event::PointerMoved(pos2(180.0, 70.0))], true);
+    let panel = output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Rect(rect) if (rect.rect.height() - 48.0).abs() < 1.0 => Some(rect.rect),
+        _ => None,
+    }).expect("详情面板应绘制");
+    assert!((panel.center().x - 186.0).abs() < 2.0);
+    assert!(panel.top() > 42.0 + 70.0);
+
+    for (time, point) in [(1.1,pos2(186.0,114.0)),(1.2,panel.center()),(1.3,pos2(2.0,2.0))] {
+        let (out, result) = frame(&ctx, &canvas, time, 1, vec![Event::PointerMoved(point)], true);
+        assert_eq!(out.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="设备名称")),time < 1.3);
+        assert!(result.hit.is_none());
+    }
+}
+
+#[test]
+fn plugin_canvas_below_flips_at_bottom() {
+    let canvas = Arc::new(Canvas::parse(json!({"height":180,"nodes":[
+        {"rect":[100,110,90,70],"fill":"$card","hit":{"action":"open"},
+         "hover":{"details_placement":"below","details":["Title","State"]}}
+    ]})).unwrap());
+    let ctx = egui::Context::default();
+    theme::load_fonts(&ctx);
+    let (_,result) = frame(&ctx,&canvas,1.0,1,vec![Event::PointerMoved(pos2(160.0,190.0))],true);
+    let panel = result.popover_area.unwrap();
+    assert!(panel.bottom() <= 152.0 && panel.top() > 0.0);
+    assert!((panel.center().x-161.0).abs()<0.01);
+}
+
+#[test]
+#[ignore = "requires the sibling BatteryHub plugin checkout"]
+fn batteryhub_canvas_output_is_valid_and_keeps_four_column_geometry() {
+    let runtime = rquickjs::Runtime::new().unwrap();
+    let js = rquickjs::Context::full(&runtime).unwrap();
+    let output: String = js.with(|js| {
+        js.eval::<(), _>(std::fs::read_to_string("../plugins/wireless-battery/daozi/asuka.batteryhub/main.js").unwrap())
+            .unwrap();
+        js.eval(
+            r#"JSON.stringify(refresh({settings:{},now:1797500000000,source:{status:"ready",text:JSON.stringify({
+                schemaVersion:1,updatedAt:1797500000000,devices:["MelGeek MADE90 PW","Asuka 的 iPhone (2)","Logitech PRO X 2","Flydigi Apex 5","Test"].map((name,i)=>({
+                id:String(i),name,type:["keyboard","phone","mouse","controller","mouse"][i],battery:i<2?100:83,connected:true,connection:"Receiver"
+                }))})}}).canvas)"#,
+        )
+        .unwrap()
+    });
+    let canvas = Canvas::parse(serde_json::from_str(&output).unwrap())
+        .expect("BatteryHub should return a valid host canvas");
+    assert_eq!(canvas.height, 136.0);
+    let canvas = Arc::new(canvas);
+    let ctx = egui::Context::default();
+    theme::load_fonts(&ctx);
+    let mut raster = crate::preview_raster::Raster::new(419, 334);
+    for i in 0..4 {
+        let x = 16.0+(i as f32+0.5)*96.75;
+        let (out,_) = frame_with_space(&ctx,&canvas,1.0+i as f64,1,vec![Event::PointerMoved(pos2(x,100.0))],true,140.0);
+        let texts: Vec<_> = out.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some((t.galley.text(), t.visual_bounding_rect())), _=>None,
+        }).collect();
+        for label in ["Receiver","剩余时间","快照更新于", "使用中"] {
+            assert!(texts.iter().any(|(s,r)| s.contains(label) && r.top()>178.0),"{texts:?}");
+        }
+        for (j,label) in ["MelGeek","Asuka 的 iPhone","Logitech PRO X 2","Flydigi Apex 5"].iter().enumerate() {
+            let (_,rect) = texts.iter().find(|(s,r)| s==label && r.top()<178.0).unwrap_or_else(||panic!("{texts:?}"));
+            assert!((rect.center().x-16.0-(j as f32+0.5)*96.75).abs()<2.0,"{texts:?}");
+        }
+        raster.update_textures(&out.textures_delta);
+        if i==1 && std::env::var_os("BATTERY_PREVIEW").is_some() {
+            raster.draw(&ctx.tessellate(out.shapes,out.pixels_per_point),out.pixels_per_point);
+            let mut rgba = vec![0;419*334*4];
+            raster.to_rgba8(&mut rgba);
+            image::save_buffer("target/battery-preview.png",&rgba,419,334,image::ColorType::Rgba8).unwrap();
+        }
+    }
 }
 
 #[test]

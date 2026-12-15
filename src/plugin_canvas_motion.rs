@@ -46,6 +46,7 @@ pub(crate) struct LiveResult {
     pub timed_out: bool,
     pub hit: Option<Hit>,
     pub scroll_area: Option<Rect>,
+    pub popover_area: Option<Rect>,
     pub repaint_after: Option<Duration>,
     pub animating: bool,
 }

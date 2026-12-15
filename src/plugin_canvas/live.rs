@@ -176,7 +176,23 @@ pub(crate) struct Hover {
     pub fill: Option<Color>,
     pub hint: Option<String>,
     #[serde(default)]
+    pub details_placement: DetailsPlacement,
+    #[serde(default)]
+    pub details_icons: Vec<DetailIcon>,
+    #[serde(default)]
     pub details: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DetailIcon { Device, Battery, Connection, Timer, Clock }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DetailsPlacement {
+    #[default]
+    Smart,
+    Below,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

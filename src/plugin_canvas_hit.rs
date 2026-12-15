@@ -8,7 +8,7 @@ use super::{
 use crate::{
     paint::{Card, H},
     plugin_canvas::{
-        live::{Hit, Hover, Tip},
+        live::{DetailIcon, DetailsPlacement, Hit, Hover, Tip},
         Kind, Node, Paint, Token,
     },
     skin_paint, theme,
@@ -29,6 +29,7 @@ pub(super) fn key(parent: NodeKey, index: usize, node: &Node) -> NodeKey {
 pub(super) struct InputState {
     scroll: BTreeMap<u64, f32>,
     hover: BTreeMap<u64, HoverTrack>,
+    details: Option<(NodeKey, Rect, u64)>,
 }
 
 #[derive(Clone, Copy)]
@@ -67,7 +68,7 @@ struct Region<'a> {
 pub(super) enum HoverOverlay {
     Chart(TipAt),
     Hint { text: String, anchor: Rect },
-    Details { lines: Vec<String>, anchor: Rect },
+    Details { hover: Hover, anchor: Rect },
 }
 
 impl HoverOverlay {
@@ -75,7 +76,7 @@ impl HoverOverlay {
         let (text, anchor) = match self {
             Self::Chart(tip) => return tip.draw(input),
             Self::Hint { text, anchor } => (text, anchor),
-            Self::Details { lines, anchor } => return draw_details(input, &lines, anchor),
+            Self::Details { hover, anchor } => return draw_details(input, &hover, anchor),
         };
         let c = input.c;
         let area = input.area.intersect(c.painter.clip_rect());
@@ -106,43 +107,92 @@ impl HoverOverlay {
     }
 }
 
-fn draw_details(input: &Input<'_, '_>, lines: &[String], anchor: Rect) {
+fn details_bounds(input: &Input<'_, '_>, lines: &[String], anchor: Rect, placement: DetailsPlacement) -> Option<Rect> {
     let c = input.c;
-    let bounds = input.area.intersect(c.painter.clip_rect());
+    let bounds = if placement == DetailsPlacement::Below { c.ui.ctx().screen_rect().shrink(2.0) }
+        else { input.area.intersect(c.painter.clip_rect()) };
     let min = c.to_local(bounds.min);
     let max = c.to_local(bounds.max);
     let available = max.x - min.x;
     let line_height = 17.0;
     let rows = (((max.y - min.y - 14.0) / line_height) as usize).min(lines.len());
-    if available < 60.0 || rows == 0 { return; }
+    if available < 60.0 || rows == 0 { return None; }
     let height = 14.0 + line_height * rows as f32;
     let suffix_width = c.text_w(" …", 11.0, theme::W::Regular);
     let width = lines.iter().take(rows).enumerate().map(|(index, line)| {
         let suffix = if index + 1 == rows && rows < lines.len() { suffix_width } else { 0.0 };
-        c.text_w(line, 11.0, theme::W::Regular) + suffix + 22.0
+        c.text_w(line, 11.0, theme::W::Regular) + suffix + if placement == DetailsPlacement::Below { 42.0 } else { 22.0 }
     })
         .fold(0.0_f32, f32::max).min(available);
-    let right = c.to_local(anchor.max).x + 6.0;
-    let below = c.to_local(anchor.max).y + 5.0;
-    let above = c.to_local(anchor.min).y - height - 5.0;
-    let (x, y) = if right + width <= max.x {
-        (right, c.to_local(anchor.min).y)
+    let anchor_min = c.to_local(anchor.min);
+    let anchor_max = c.to_local(anchor.max);
+    let below = anchor_max.y + 5.0;
+    let above = anchor_min.y - height - 5.0;
+    let (x, y) = if placement == DetailsPlacement::Below {
+        ((c.to_local(anchor.center()).x - width / 2.0).clamp(min.x, (max.x - width).max(min.x)),
+            if below + height <= max.y { below } else { above })
     } else {
-        ((max.x - width).max(min.x), if below + height <= max.y { below } else { above })
+        let right = anchor_max.x + 6.0;
+        if right + width <= max.x {
+            (right, anchor_min.y)
+        } else {
+            ((max.x - width).max(min.x), if below + height <= max.y { below } else { above })
+        }
     };
-    let y = y.clamp(min.y, max.y - height);
-    let clipped = c.clipped(min.x, min.y, available, max.y - min.y);
-    let layer = c.painter.layer_id();
+    if placement == DetailsPlacement::Below && y < min.y { return None; }
+    let rect = Rect::from_min_size(pos2(x, y.clamp(min.y, (max.y - height).max(min.y))), egui::vec2(width, height));
+    Some(Rect::from_min_max(c.pos(rect.min.x, rect.min.y), c.pos(rect.max.x, rect.max.y)))
+}
+
+fn draw_details(input: &Input<'_, '_>, hover: &Hover, anchor: Rect) {
+    let lines = &hover.details;
+    let placement = hover.details_placement;
+    let Some(screen_rect) = details_bounds(input, lines, anchor, placement) else { return; };
+    let c = input.c;
+    let rect = Rect::from_min_max(c.to_local(screen_rect.min), c.to_local(screen_rect.max));
+    let x = rect.min.x;
+    let y = rect.min.y;
+    let width = rect.width();
+    let height = rect.height();
+    let line_height = 17.0;
+    let rows = (((height - 14.0) / line_height).round() as usize).min(lines.len());
+    let bounds = input.area.intersect(c.painter.clip_rect());
+    let min = c.to_local(bounds.min);
+    let max = c.to_local(bounds.max);
+    let below = placement == DetailsPlacement::Below;
+    let mut clipped = c.clipped(min.x, min.y, max.x - min.x, max.y - min.y);
+    if below {
+        let id = input.id.with("details-popover");
+        egui::Area::new(id).order(egui::Order::Tooltip).fixed_pos(screen_rect.min)
+            .interactable(false).fade_in(false).show(c.ui.ctx(), |ui| ui.set_min_size(screen_rect.size()));
+        clipped.painter = c.ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip,id));
+        c.stroke(c.to_local(anchor.min).x,c.to_local(anchor.min).y,anchor.width()/c.s,anchor.height()/c.s,
+            8.0,1.0,Color32::from_rgba_unmultiplied(163,226,255,155));
+    }
+    let layer = clipped.painter.layer_id();
     let first = skin_paint::shape_count(c.ui.ctx(), layer);
     let background = crate::paint::mix(input.theme.background, input.theme.token(&Token::Card), 0.82);
-    clipped.fill(x, y, width, height, 8.0, background);
+    clipped.fill(x, y, width, height, 8.0, if below {background.to_opaque().gamma_multiply(0.96)} else {background});
     clipped.stroke(x, y, width, height, 8.0, 1.0, input.theme.token(&Token::Dim).gamma_multiply(0.5));
     for (index, line) in lines.iter().take(rows).enumerate() {
         let weight = if index == 0 { theme::W::Semibold } else { theme::W::Regular };
         let line = if index + 1 == rows && rows < lines.len() { format!("{line} …").into() }
             else { std::borrow::Cow::Borrowed(line.as_str()) };
-        clipped.centered_text(x + width / 2.0, y + 7.0 + (index as f32 + 0.5) * line_height,
-            &clipped.fit(&line, 11.0, weight, width - 18.0), 11.0, weight, input.theme.token(&Token::Text), H::Center);
+        let center_y = y + 7.0 + (index as f32 + 0.5) * line_height;
+        if let Some(kind) = hover.details_icons.get(index).filter(|_| below) {
+            let icon = match kind {
+                DetailIcon::Device => "M3 1 H11 V13 H3 Z M6 11 H8",
+                DetailIcon::Battery => "M1 3 H12 V11 H1 Z M14 6 V8 M3 5 H8 V9 H3 Z",
+                DetailIcon::Timer => "M2 1 H12 M2 13 H12 M3 1 V3 L11 11 V13 M11 1 V3 L3 11 V13",
+                DetailIcon::Clock => "M7 1 C15 1 15 13 7 13 C-1 13 -1 1 7 1 M7 3 V7 L10 9",
+                DetailIcon::Connection => "M3 2 Q-1 7 3 12 M11 2 Q15 7 11 12 M5 4 Q2 7 5 10 M9 4 Q12 7 9 10 M7 6 V8",
+            };
+            if let Ok(commands) = crate::plugin_canvas::parse_path(icon, 32) {
+                super::draw_navigation_icon(&clipped.painter,c.rect(x+8.0,center_y-6.0,20.0,20.0),&commands,input.theme.token(&Token::Text));
+            }
+        }
+        clipped.centered_text(if below {x+28.0} else {x+width/2.0}, center_y,
+            &clipped.fit(&line, 11.0, weight, width - if below {36.0} else {18.0}), 11.0, weight, input.theme.token(&Token::Text), if below {H::Left} else {H::Center});
     }
     skin_paint::tone_since(c.ui.ctx(), layer, first, |color, _| color);
 }
@@ -228,12 +278,14 @@ impl InputState {
         self.regions(c, nodes, root, &root_clip, input.id, pointer, &mut regions);
         let under_pointer =
             |r: &&Region<'_>| pointer.is_some_and(|p| r.bounds.contains(p) && r.clip.contains(p));
-        let hovered = regions
+        let mut hovered = regions
             .iter()
             .rev()
             .filter(under_pointer)
             .find(|r| r.hover.is_some())
             .map(|r| r.key);
+        let held_details = self.details.filter(|(_, rect, revision)| *revision == input.options.revision
+            && pointer.is_some_and(|p| rect.contains(p)));
         let mut tip = regions
             .iter()
             .rev()
@@ -241,10 +293,28 @@ impl InputState {
             .find_map(|r| {
                 r.hover.and_then(|hover| {
                     if !hover.details.is_empty() {
-                        Some(HoverOverlay::Details { lines: hover.details.clone(), anchor: r.bounds })
+                        Some(HoverOverlay::Details { hover: hover.clone(), anchor: r.bounds })
                     } else { hover.hint.as_ref().map(|hint| HoverOverlay::Hint { text: hint.clone(), anchor: r.bounds }) }
                 }).or_else(|| r.tip.clone().map(HoverOverlay::Chart))
             });
+        if tip.is_none() && hovered.is_none() {
+            if let Some((key, _, _)) = held_details {
+                if let Some(region) = regions.iter().find(|region| region.key == key) {
+                    if let Some(hover) = region.hover.filter(|h| h.details_placement == DetailsPlacement::Below && !h.details.is_empty()) {
+                        hovered = Some(key);
+                        tip = Some(HoverOverlay::Details { hover: hover.clone(), anchor: region.bounds });
+                    }
+                }
+            }
+        }
+        self.details = match &tip {
+            Some(HoverOverlay::Details { hover, anchor }) if hover.details_placement == DetailsPlacement::Below => {
+                details_bounds(input, &hover.details, *anchor, hover.details_placement)
+                    .and_then(|rect| hovered.map(|key| (key, rect.expand2(egui::vec2(0.0,5.0*c.s)), input.options.revision)))
+            }
+            _ => None,
+        };
+        result.popover_area = self.details.map(|(_,rect,_)| rect);
         if let Some(scroll) = regions
             .iter()
             .rev()
@@ -281,7 +351,7 @@ impl InputState {
             let response = c.ui.interact(rect, id, egui::Sense::click());
             if response.has_focus() && tip.is_none() {
                 if let Some(hover) = details {
-                    tip = Some(HoverOverlay::Details { lines: hover.details.clone(), anchor: region.bounds });
+                    tip = Some(HoverOverlay::Details { hover: hover.clone(), anchor: region.bounds });
                 }
             }
             if response.hovered() && under_pointer(&region) {

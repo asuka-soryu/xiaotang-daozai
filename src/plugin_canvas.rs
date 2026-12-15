@@ -903,6 +903,9 @@ impl Budget<'_> {
             if let Some(fill) = &hover.fill {
                 self.color(fill)?;
             }
+            if !hover.details_icons.is_empty() && hover.details_icons.len() != hover.details.len() {
+                return Err("详情图标数量与详情行数不符".into());
+            }
             if !hover.details.is_empty() && (hover.hint.is_some() || raw.hit.is_none() || hover.details.len() > 10
                 || hover.details.iter().any(|line| !crate::plugin_status::valid_text(line, 96)))
             {

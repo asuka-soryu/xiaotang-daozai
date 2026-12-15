@@ -827,6 +827,7 @@ impl LocalPlugins {
         };
         response.canvas_animating = live.animating;
         response.canvas_scroll = live.scroll_area;
+        response.canvas_popover = live.popover_area;
         response.canvas_repaint = live.repaint_after;
         if c.live && !block_actions {
             let ctx = c.ui.ctx();
