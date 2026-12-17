@@ -49,6 +49,10 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
   assert.match(serializedNodes,/\"path\":\"M7 3/);
   assert.equal(pinned.nodes[0].loop.kind,'spin');
   assert.equal(pinned.nodes[0].loop.period_ms,4000);
+  assert.equal(pinned.nodes[1].translate[0],6.6);
+  assert.equal(pinned.nodes[1].translate[1],4.2);
+  assert.equal(pinned.nodes[1].scale,0.72);
+  assert.ok(pinned.nodes[1].group.some(n => n.path));
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').animate.ms,300);
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').arc.sweep,115.2);
   assert.match(pinned.nodes.find(n => n.id==='daily-quota-value').text,/^32%$/);

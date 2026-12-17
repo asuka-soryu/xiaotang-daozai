@@ -65,8 +65,8 @@ function pinnedCanvas(runningCount, dailyQuota) {
       {arc:{c:[0,0],r:9,start:-70,sweep:280},stroke:runningCount ? '#348FFF' : '#41536A',width:1.5,cap:'round'},
       {circle:[7.2,-5.2,1.35],fill:runningCount ? '#8AC7FF' : '#53657B'}
     ],translate:[12,11],...(runningCount ? {loop:{kind:'spin',period_ms:4000}} : {})},
-    {path:'M7 3 L12 6 L12 10 L9 12 L9 8 L7 7 L5 8 L5 12 L2 10 L2 6 Z M3 14 L6 12 L8 13 L10 12 L13 14 L10 16 L8 15 L6 16 Z',
-      translate:[6,3],fill:'#F1F7FF'},
+    {group:[{path:'M7 3 L12 6 L12 10 L9 12 L9 8 L7 7 L5 8 L5 12 L2 10 L2 6 Z M3 14 L6 12 L8 13 L10 12 L13 14 L10 16 L8 15 L6 16 Z',
+      fill:'#F1F7FF'}],translate:[6.6,4.2],scale:0.72},
     {circle:[46,11,8.7],stroke:'#28313D',width:2.4},
     ...(remaining == null ? [
       {text:'--',at:[46,13],size:6,fill:'#8B929B',weight:700,align:'center',max_width:16,lines:1}
