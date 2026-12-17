@@ -35,6 +35,29 @@ test('relay, stale data and unauthorized accounts', () => {
   assert.match(refresh({}).status.note,/未授权/);
 });
 
+test('pinned capsule uses vector status and actual daily remaining percentage', () => {
+  const result = refresh({
+    now:Date.now(),
+    codexMonitor:{connected:true,sessions:[{...row,state:'Running'}]},
+    quotaAccounts:[{name:'Relay',snapshot:{relay:{amounts:[
+      {label:'每日',remaining:32,limit:100,used:68,unit:'USD'}
+    ]},windows:[{label:'每日',seconds:86400,remaining:32}]} }]
+  });
+  const pinned = result.pinned.canvas;
+  assert.equal(pinned.width,58);
+  const orbit = pinned.nodes[0];
+  assert.equal(orbit.loop.kind,'spin');
+  assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').arc.sweep,115.2);
+  assert.match(pinned.nodes.find(n => n.id==='daily-quota-value').text,/^32%$/);
+  assert.ok(result.canvas.nodes.some(n => n.text==='每日 00:00 重置'));
+
+  const idle = refresh({codexMonitor:{connected:true,sessions:[]},
+    quotaAccounts:[{name:'Relay',stale:true,reason:'stale'}]});
+  assert.equal(idle.pinned.canvas.nodes[0].loop,undefined);
+  assert.equal(idle.pinned.canvas.nodes.find(n => n.text==='--').fill,'#8B929B');
+  assert.equal(idle.pinned.canvas.nodes.some(n => n.id==='daily-quota-arc'),false);
+});
+
 test('starts are opt-in and disconnects cannot notify', () => {
   const settings = {notify_start:'true'};
   assert.equal(refresh({codexMonitor:snapshot}).notice,undefined);

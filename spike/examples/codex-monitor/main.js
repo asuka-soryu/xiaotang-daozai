@@ -38,6 +38,7 @@ function quota(account) {
     const label = clean(a.label || w?.label);
     const title = label && label !== name ? name + ' · ' + label : name;
     if (a.unlimited) return rows.push({name:title,value:'不限量'});
+    const daily = w?.seconds === 86400 || /每日|今日|今天|daily|1d/i.test(label);
     const used = !Number.isFinite(a.remaining) && Number.isFinite(a.used);
     const amount = used ? a.used : a.remaining;
     const limit = Number.isFinite(a.limit) && a.limit > 0 ? a.limit : null;
@@ -45,7 +46,8 @@ function quota(account) {
     const pct = limit && Number.isFinite(amount) ? amount / limit * 100 : w?.remaining;
     const value = Number.isFinite(amount) ? `${kind} ${number(amount)}${limit ? ' / '+number(limit) : ''} ${clean(a.unit)}`.trim() : '';
     const valid = Number.isFinite(pct) && pct >= 0;
-    rows.push({name:title,kind,pct:valid ? pct : null,reset:resetTime(w?.reset),
+    rows.push({name:title,kind,pct:valid ? pct : null,daily,
+      reset:daily ? '每日 00:00 重置' : resetTime(w?.reset),
       value:value || (valid ? '' : '暂不可用'),warn:!valid && !value});
   }
   for (const a of snap.relay?.amounts || []) {
@@ -54,6 +56,29 @@ function quota(account) {
   }
   for (const w of windows) add(w.amount || {},w);
   return rows.length ? rows : [{name,value:'暂无可用额度',warn:true}];
+}
+
+function pinnedCanvas(runningCount, dailyQuota) {
+  const remaining = Number.isFinite(dailyQuota?.pct) ? Math.max(0,Math.min(100,dailyQuota.pct)) : null;
+  const nodes = [
+    {group:[
+      {arc:{c:[0,0],r:9,start:-70,sweep:280},stroke:runningCount ? '#348FFF' : '#41536A',width:1.5,cap:'round'},
+      {circle:[7.2,-5.2,1.35],fill:runningCount ? '#8AC7FF' : '#53657B'}
+    ],translate:[12,11],...(runningCount ? {loop:{kind:'spin',period_ms:5200}} : {})},
+    {path:'M7 3 L12 6 L12 10 L9 12 L9 8 L7 7 L5 8 L5 12 L2 10 L2 6 Z M3 14 L6 12 L8 13 L10 12 L13 14 L10 16 L8 15 L6 16 Z',
+      translate:[6,3],fill:'#F1F7FF'},
+    {circle:[46,11,8.7],stroke:'#28313D',width:2.4},
+    ...(remaining == null ? [
+      {text:'--',at:[46,13],size:6,fill:'#8B929B',weight:700,align:'center',max_width:16,lines:1}
+    ] : [
+      ...(remaining > 0 ? [{id:'daily-quota-arc',
+        arc:{c:[46,11],r:8.7,start:-90,sweep:remaining*3.6},
+        stroke:'#57E5AE',width:2.4,cap:'round',animate:{ms:420,ease:'spring'}}] : []),
+      {id:'daily-quota-value',text:`${Math.round(remaining)}%`,at:[46,13],size:6,
+        fill:'#F3F8FF',weight:700,align:'center',max_width:16,lines:1,roll:true}
+    ])
+  ];
+  return {width:58,nodes};
 }
 
 function pager(nodes,key,page,total,y) {
@@ -143,6 +168,7 @@ function refresh(input) {
   const quotas = [];
   for (const account of accounts) quotas.push(...quota(account));
   if (!quotas.length) quotas.push({value:'未授权账号',warn:true});
+  const dailyQuota = quotas.find(q => q.daily);
   const previous = input.storage || {};
   const id = input.action?.id;
   const view = {expanded:id==='details' ? !previous.expanded : !!previous.expanded,
@@ -152,7 +178,7 @@ function refresh(input) {
   const note = Array.from(quotas.slice(0,2).map(q => [q.name,q.value].filter(Boolean).join(' · ')).join('\n')).slice(0,300).join('');
   const output = {status:{label:'Codex',state:overall[1],summary,items:items.slice(0,8).map(({label,state,detail})=>({label,state,detail})),note},
     canvas:panel(items,overall,summary,quotas,view),
-    pinned:{text:'Codex',value:count ? count + ' 执行中' : overall[0],icon:'clock'}};
+    pinned:{canvas:pinnedCanvas(count,dailyQuota)}};
   for (const e of online && m.events || []) {
     if (seen.includes(e.id)) continue;
     seen.push(e.id);

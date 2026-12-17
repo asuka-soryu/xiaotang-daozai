@@ -2,7 +2,7 @@
   "id": "lumiisle.codex-monitor",
   "name": "Codex Monitor",
   "author": "Asuka",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "titleAccent": "Monitor",
   "navigationIcon": {"path":"M3 14L9 4Q10 2 12 4L15 9L17 7L21 14Q17 12 13 15Q10 17 7 15Z M2 18Q5 16 9 19Q12 21 16 18Q19 16 22 18L21 21Q18 20 15 22Q12 24 8 22L3 21Z","background":"#337DE9"},
   "api": 1,
