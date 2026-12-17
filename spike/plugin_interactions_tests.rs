@@ -8,6 +8,39 @@ const MANIFEST: &str = include_str!("examples/sticky-notes/plugin.json");
 
 #[cfg(windows)]
 #[test]
+fn codex_monitor_canvas_expands_and_pages() -> Result<()> {
+    use crate::quota::{Account, Provider, Snapshot, Window};
+    let fixture = Fixture::new()?;
+    let id = "lumiisle.codex-monitor";
+    let mut host = LocalPlugins::open(fixture.root.join("installed"));
+    host.install(Path::new("spike/examples/codex-monitor/plugin.json"))?;
+    host.enable(id,true)?;
+    host.set_monitor_grant(id,true)?;
+    let mut state = crate::quota_ui::State::default();
+    state.config.accounts.push(Account { id:"test".into(),alias:"Relay".into(),provider:Provider::NewApi,
+        source:PathBuf::new(),slot:None,enabled:true,pinned:false });
+    state.rows.insert("test".into(),Ok(Snapshot { windows: (1..=3).map(|i| Window {
+        label:format!("周期 {i}"),seconds:None,remaining:68.5,reset:Some(1900000000),amount:None
+    }).collect(),..Default::default() }));
+    host.update_quota_shares(&state,true);
+    host.set_quota_share(id,"test",true)?;
+    let rows:Vec<_> = (0..4).map(|i|json!({"instanceId":"one","sessionId":format!("s{i}"),
+        "updatedAt":1900000000000_i64,"state":"Running"})).collect();
+    host.update_codex_monitor(json!({"connected":true,"sessions":rows,"events":[]}));
+    settle(&mut host);
+    let ctx = egui::Context::default();
+    for (action,height) in [("details",359.0),("sessions_next",313.0),("quota_next",235.0),("details",212.0)] {
+        assert!(!host.errors.contains_key(id), "{action}: {:?}",host.errors.get(id));
+        let revision = host.status[id].as_ref().unwrap().0;
+        assert!(host.submit_action(&ctx,id,revision,ClickTarget::Canvas(Hit::Action(action.into()))));
+        settle(&mut host);
+        assert_eq!(host.status_page(id).unwrap().1.unwrap().canvas.as_ref().unwrap().height,height);
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
 fn codex_monitor_paired_transport_and_notices() -> Result<()> {
     use crate::plugin_notice::{Bridge,Event};
     let fixture = Fixture::new()?;

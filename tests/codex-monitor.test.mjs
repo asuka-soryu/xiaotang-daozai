@@ -9,6 +9,25 @@ const refresh = vm.runInNewContext(script + '\nrefresh');
 const row = {instanceId:'one', sessionId:'session', turnId:'t1', updatedAt:Date.now(), state:'Running'};
 const snapshot = {connected:true, sessions:[row], events:[{...row,id:'one:session:t1:Running'}]};
 
+test('expanded sessions, two quota periods and account paging fit the SDK canvas', () => {
+  const input = {codexMonitor:{connected:true,sessions:Array.from({length:8},(_,i)=>({...row,sessionId:`s${i}`}))},
+    quotaAccounts:[{name:'A',snapshot:{relay:{amounts:[{label:'日',remaining:68.5,limit:100,unit:'USD'}]},
+      windows:[{label:'日',remaining:68.5,reset:1900000000},{label:'周',remaining:25}]}},
+      {name:'B',snapshot:{relay:{amounts:[{label:'余额',remaining:12,unit:'USD'}]}}}]};
+  const action = vm.runInNewContext(script + '\naction');
+  const click = (prev,id) => action({...input,storage:prev.storage,action:{id}});
+  const open = click(refresh(input),'details');
+  assert.ok(open.canvas.height <= 360);
+  const labels = result => result.canvas.nodes.map(n => n.text).join(' ');
+  assert.match(labels(open),/运行中 · 8 个会话/);
+  assert.match(labels(open),/重置.*68.5%.*25%/);
+  assert.match(labels(click(open,'sessions_next')),/one \/ s3/);
+  const next = click(open,'quota_next');
+  assert.match(labels(next),/B · 余额.*剩余 12 USD/);
+  assert.doesNotMatch(labels(next),/%|重置/);
+  assert.doesNotMatch(labels(click(next,'details')),/one \/ s0/);
+});
+
 test('relay, stale data and unauthorized accounts', () => {
   const account = {name:'Relay',snapshot:{relay:{amounts:[{label:'余额',remaining:0,unit:'USD'}]}}};
   assert.match(refresh({quotaAccounts:[account]}).status.note,/剩余 0 USD/);

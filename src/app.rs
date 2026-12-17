@@ -4938,10 +4938,16 @@ impl App {
         let base = 25.0;
         #[cfg(feature="sdk-js")]
         if page>=PAGE_NAMES.len() {
-            let accent=self.status_pages.get(page-PAGE_NAMES.len())
-                .and_then(|(id,_)|self.plugins.status_title_accent(id));
+            let plugin=self.status_pages.get(page-PAGE_NAMES.len());
+            let accent=plugin.and_then(|(id,_)|self.plugins.status_title_accent(id));
+            let title = if let Some(icon) = plugin.filter(|(id,_)| id == "lumiisle.codex-monitor")
+                .and_then(|(id,_)|self.plugins.navigation_icon(id)) {
+                crate::plugin_canvas_ui::draw_navigation_icon(&c.painter, c.rect(15.0,8.0,21.0,21.0),
+                    icon.commands(), egui::Color32::from_rgb(95,185,255));
+                c.shifted(28.0,0.0)
+            } else { c.shifted(0.0,0.0) };
             crate::plugin_status_ui::draw_title(
-                c,self.navigation_page_name(page),accent,self.island_overlay_fill(),
+                &title,self.navigation_page_name(page),accent,self.island_overlay_fill(),
             );
             return;
         }
