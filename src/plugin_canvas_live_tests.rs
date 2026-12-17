@@ -9,6 +9,59 @@ use serde_json::json;
 const START: i64 = 1_795_500_000;
 
 #[test]
+fn pinned_motion_tracks_visibility_and_snapshot_changes() {
+    let ctx = egui::Context::default();
+    let draw = |time: f64, live: bool, running: bool, sweep: i32| {
+        let mut orbit = json!({"group":[
+            {"arc":{"c":[0,0],"r":9,"start":-70,"sweep":280},"stroke":"#348FFF"},
+            {"circle":[7,-5,1],"fill":"#8AC7FF"}
+        ],"translate":[12,11]});
+        if running {
+            orbit["loop"] = json!({"kind":"spin","period_ms":4000});
+        }
+        let canvas = Arc::new(Canvas::parse_pinned(json!({"width":58,"nodes":[orbit,
+            {"id":"quota","arc":{"c":[46,11],"r":9,"start":-90,"sweep":sweep},
+             "stroke":"#57E5AE","animate":{"ms":300,"ease":"linear"}}
+        ]})).unwrap().1);
+        let mut schedule = (None, false);
+        let output = ctx.run(RawInput { time: Some(time), ..Default::default() }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut card = Card::new(ui, Pos2::ZERO, ui.clip_rect());
+                card.live = live;
+                schedule = crate::plugin_canvas_ui::draw_pinned(&card, "monitor", &canvas, card.rect(10.,10.,58.,24.),
+                    theme(), Duration::from_secs_f64(time), |_,_,_| None);
+            });
+        });
+        (schedule, output.shapes)
+    };
+    let (schedule, first) = draw(0., true, true, 180);
+    assert_eq!(schedule, (Some(Duration::from_nanos(33_333_334)), true));
+    assert_ne!(first, draw(1., true, true, 180).1);
+    assert_eq!(draw(1.1, false, true, 180).0, (None, false));
+    assert_eq!(draw(1.2, true, false, 180).0, (None, false));
+    let (start, before) = draw(2., true, false, 0);
+    assert!(start.1);
+    let (half, middle) = draw(2.15, true, false, 0);
+    assert!(half.1);
+    assert_ne!(before, middle);
+    let (end, after) = draw(2.31, true, false, 0);
+    assert_ne!(middle, after);
+    assert_eq!(end, (None, false));
+}
+
+#[test]
+fn pinned_motion_keeps_effect_limits() {
+    let accepts = |kind: &str, period: u32| Canvas::parse_pinned(json!({
+        "width":32,"nodes":[{"circle":[12,11,8],"fill":"#FFFFFF",
+            "loop":{"kind":kind,"period_ms":period}}]
+    })).is_ok();
+    assert!(accepts("pulse", 2000));
+    assert!(!accepts("spin", 799));
+    assert!(!accepts("bob", 2000));
+    assert!(!accepts("flow", 2000));
+}
+
+#[test]
 fn pinned_flow_shows_the_full_text_to_its_end() {
     let text = "核对常驻文字".repeat(30) + "完整末尾";
     let canvas = |text: &str| Canvas::parse_pinned(json!({

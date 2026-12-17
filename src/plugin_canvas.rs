@@ -83,14 +83,18 @@ impl Canvas {
             fn has_interaction(nodes: &[Node]) -> bool {
                 nodes.iter().any(|node| node.hit.is_some() || node.hover.is_some()
                     || node.scroll.is_some() || node.looping.as_ref().is_some_and(|effect| {
-                        effect.kind != live::LoopKind::Flow || !matches!(&node.kind, Kind::Text { .. })
+                        match effect.kind {
+                            live::LoopKind::Spin | live::LoopKind::Pulse => false,
+                            live::LoopKind::Flow => !matches!(&node.kind, Kind::Text { .. }),
+                            _ => true,
+                        }
                     }) || node.burst.is_some()
-                    || node.animate.is_some() || !node.tips.is_empty()
+                    || (node.animate.is_some() && node.id.is_none()) || !node.tips.is_empty()
                     || matches!(&node.kind, Kind::Pet { .. })
                     || matches!(&node.kind, Kind::Group { group, .. } if has_interaction(group)))
             }
             if has_interaction(&nodes) {
-                return Err("常驻画布只支持绑定、数字翻动与横向滚动文字".into());
+                return Err("常驻画布不支持交互或特效，仅允许数字翻动、文字滚动、旋转、呼吸和带 id 的过渡".into());
             }
         }
         Ok(Self {

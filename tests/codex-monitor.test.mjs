@@ -45,8 +45,11 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
   });
   const pinned = result.pinned.canvas;
   assert.equal(pinned.width,58);
-  const orbit = pinned.nodes[0];
-  assert.equal(orbit.loop.kind,'spin');
+  const serializedNodes = JSON.stringify(pinned.nodes);
+  assert.match(serializedNodes,/\"path\":\"M7 3/);
+  assert.equal(pinned.nodes[0].loop.kind,'spin');
+  assert.equal(pinned.nodes[0].loop.period_ms,4000);
+  assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').animate.ms,300);
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').arc.sweep,115.2);
   assert.match(pinned.nodes.find(n => n.id==='daily-quota-value').text,/^32%$/);
   assert.ok(result.canvas.nodes.some(n => n.text==='每日 00:00 重置'));

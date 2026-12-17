@@ -135,7 +135,11 @@ pub(crate) fn draw_live_with_pet(
             Cow::Borrowed(_) => Arc::clone(canvas),
             Cow::Owned(canvas) => Arc::new(canvas),
         };
-        if state.revision != Some(options.revision) {
+        // Pinned slides have no page revision. Repeated identical snapshots must
+        // not restart an in-flight transition.
+        let pinned_changed = options.pinned_elapsed.is_some()
+            && state.current.as_ref().is_some_and(|old| old != &evaluated);
+        if pinned_changed || state.revision != Some(options.revision) {
             state.before = state
                 .transition_frame
                 .take()

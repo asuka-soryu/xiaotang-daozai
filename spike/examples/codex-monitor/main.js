@@ -64,16 +64,16 @@ function pinnedCanvas(runningCount, dailyQuota) {
     {group:[
       {arc:{c:[0,0],r:9,start:-70,sweep:280},stroke:runningCount ? '#348FFF' : '#41536A',width:1.5,cap:'round'},
       {circle:[7.2,-5.2,1.35],fill:runningCount ? '#8AC7FF' : '#53657B'}
-    ],translate:[12,11],...(runningCount ? {loop:{kind:'spin',period_ms:5200}} : {})},
+    ],translate:[12,11],...(runningCount ? {loop:{kind:'spin',period_ms:4000}} : {})},
     {path:'M7 3 L12 6 L12 10 L9 12 L9 8 L7 7 L5 8 L5 12 L2 10 L2 6 Z M3 14 L6 12 L8 13 L10 12 L13 14 L10 16 L8 15 L6 16 Z',
       translate:[6,3],fill:'#F1F7FF'},
     {circle:[46,11,8.7],stroke:'#28313D',width:2.4},
     ...(remaining == null ? [
       {text:'--',at:[46,13],size:6,fill:'#8B929B',weight:700,align:'center',max_width:16,lines:1}
     ] : [
-      ...(remaining > 0 ? [{id:'daily-quota-arc',
+      {id:'daily-quota-arc',
         arc:{c:[46,11],r:8.7,start:-90,sweep:remaining*3.6},
-        stroke:'#57E5AE',width:2.4,cap:'round',animate:{ms:420,ease:'spring'}}] : []),
+        stroke:'#57E5AE',width:2.4,cap:'round',animate:{ms:300,ease:'linear'}},
       {id:'daily-quota-value',text:`${Math.round(remaining)}%`,at:[46,13],size:6,
         fill:'#F3F8FF',weight:700,align:'center',max_width:16,lines:1,roll:true}
     ])
