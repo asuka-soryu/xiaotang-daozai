@@ -1110,7 +1110,19 @@ impl LocalPlugins {
             .into_iter()
             .filter_map(|(id, notice)| {
                 let mut record = self.records.get(&id)?.clone();
-                if !record.notice_history.accept(&notice.id, now_ms) {
+                // Only a bridge-confirmed transition may bypass the generic one-minute cooldown.
+                let transition = record.monitor_granted_at.is_some_and(|since| {
+                    self.monitor["events"].as_array().is_some_and(|events| events.iter().any(|e| {
+                        e["id"] == notice.id && e["lastSeenAt"].as_i64().is_some_and(|t| t >= since && now_ms - t < 20_000)
+                    }))
+                });
+                if transition {
+                    if !record.notice_history.ids.insert(notice.id.clone()) { return None; }
+                    if record.notice_history.ids.len() > 512 {
+                        record.notice_history.ids.retain(|id| self.monitor["events"].as_array().is_some_and(|events| events.iter().any(|e| e["id"] == *id)));
+                    }
+                    self.next.remove(&id);
+                } else if !record.notice_history.accept(&notice.id, now_ms) {
                     return None;
                 }
                 let name = record.package.as_ref()?.manifest.name.clone();

@@ -27,6 +27,10 @@ impl App {
     }
 
     pub fn poll_plugin_notices(&mut self) {
+        #[cfg(feature="sdk-js")]
+        if let Some(snapshot) = self.plugin_notice_host.bridge.as_ref().and_then(Bridge::monitor_snapshot) {
+            self.plugins.update_codex_monitor(snapshot);
+        }
         if let Some(bridge) = self
             .plugin_notice_host
             .bridge

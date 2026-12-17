@@ -6,6 +6,47 @@ const ID: &str = "example.sticky-notes";
 const TODAY: &str = "2026-11-23";
 const MANIFEST: &str = include_str!("examples/sticky-notes/plugin.json");
 
+#[cfg(windows)]
+#[test]
+fn codex_monitor_paired_transport_and_notices() -> Result<()> {
+    use crate::plugin_notice::{Bridge,Event};
+    let fixture = Fixture::new()?;
+    let id = "lumiisle.codex-monitor";
+    let mut bridge = Bridge::start(&fixture.root, egui::Context::default()).unwrap();
+    bridge.authorize(id, "Monitor").unwrap();
+    let mut host = LocalPlugins::open(fixture.root.join("installed"));
+    host.install(Path::new("spike/examples/codex-monitor/plugin.json"))?;
+    host.enable(id,true)?;
+    settle(&mut host);
+    assert_eq!(host.status_page(id).unwrap().1.unwrap().summary.as_deref(),Some("未授权读取会话状态"));
+    host.set_monitor_grant(id,true)?;
+    let status = std::process::Command::new("node").arg("tests/codex-monitor-client.mjs")
+        .arg(bridge.connection_file(id)).status()?;
+    assert!(status.success());
+    let snapshot = bridge.monitor_snapshot().unwrap();
+    let rows = snapshot["sessions"].as_array().unwrap();
+    assert_eq!(rows.len(),3);
+    for (session,state) in [("a","Completed"),("b","Aborted"),("c","Unknown")] {
+        assert!(rows.iter().any(|r| r["sessionId"]==session && r["state"]==state));
+    }
+    assert_eq!(snapshot["events"].as_array().unwrap().len(),5);
+    host.update_codex_monitor(snapshot.clone());
+    for expected in ["Completed","Aborted"] {
+        settle(&mut host);
+        let events = host.take_script_notices(true,chrono::Utc::now().timestamp_millis());
+        assert!(matches!(&events[..], [Event::Completed(c)] if c.id.ends_with(expected)),"{events:?}");
+    }
+    host.update_codex_monitor(snapshot);
+    settle(&mut host);
+    assert!(host.take_script_notices(true,chrono::Utc::now().timestamp_millis()).is_empty());
+    assert_eq!(host.status_page(id).unwrap().1.unwrap().items.len(),3);
+    bridge.revoke(id).unwrap();
+    host.update_codex_monitor(bridge.monitor_snapshot().unwrap());
+    settle(&mut host);
+    assert!(host.status_page(id).unwrap().1.unwrap().items.is_empty());
+    Ok(())
+}
+
 struct Fixture {
     root: PathBuf,
     manifest: PathBuf,

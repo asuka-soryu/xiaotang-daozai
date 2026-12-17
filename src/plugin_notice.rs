@@ -1,3 +1,5 @@
+#[path = "codex_monitor.rs"]
+mod monitor;
 #[path = "plugin_notice_interaction.rs"]
 mod interaction;
 pub(crate) use interaction::{Answer, Decision, Interaction};
@@ -87,6 +89,7 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
 enum Action {
+    CodexMonitor { monitor: monitor::Message },
     Status,
     Complete {
         id: String,
@@ -188,6 +191,7 @@ struct PendingOpen {
 
 #[derive(Default)]
 struct State {
+    monitor: monitor::Store,
     sources: HashMap<String, Authorized>,
     events: VecDeque<Event>,
     recent: VecDeque<Received>,
@@ -216,7 +220,7 @@ impl State {
     }
 
     fn pending(&self) -> bool {
-        !self.events.is_empty() || !self.dirty_statuses.is_empty()
+        !self.events.is_empty() || !self.dirty_statuses.is_empty() || self.monitor.dirty
     }
 
     fn queue_notice(&mut self, mut card: Completion, now: Instant) -> Result<(), &'static str> {
@@ -359,7 +363,7 @@ impl State {
         }
         let preview = self.preview;
         let name = source.name.clone();
-        if self.muted {
+        if self.muted && !matches!(req.action, Action::CodexMonitor { .. }) {
             return match req.action {
                 Action::Status | Action::Complete { .. } => json!({"ok": true, "preview": false}),
                 Action::PollOpen => json!({"ok": true, "preview": false, "open": null}),
@@ -368,6 +372,13 @@ impl State {
         }
         self.expire(now);
         match req.action {
+            Action::CodexMonitor { monitor } => {
+                if req.source != monitor::SOURCE { return failure("unauthorized"); }
+                return match self.monitor.receive(monitor, chrono::Utc::now().timestamp_millis()) {
+                    Ok(()) => json!({"ok":true}),
+                    Err(code) => failure(code),
+                };
+            }
             Action::Status => {}
             Action::Complete {
                 id,
@@ -594,6 +605,10 @@ impl Bridge {
         let mut state = self.state.lock().unwrap();
         self.write_sources(&sources)?;
         state.sources.remove(id);
+        if id == monitor::SOURCE {
+            state.monitor = monitor::Store::default();
+            state.monitor.dirty = true;
+        }
         state.events.retain(|event| event.source() != id);
         state.recent.retain(|item| item.source != id);
         state.opens.retain(|open| open.source != id);
@@ -635,6 +650,14 @@ impl Bridge {
         }
         state.preview = preview;
         state.muted = !enabled;
+    }
+
+    pub(crate) fn monitor_snapshot(&self) -> Option<Value> {
+        let mut state = self.state.lock().unwrap();
+        if state.sources.contains_key(monitor::SOURCE) {
+            self.ctx.request_repaint_after(Duration::from_secs(2));
+        }
+        state.monitor.snapshot(chrono::Utc::now().timestamp_millis())
     }
 
     pub(crate) fn drain(&self) -> Vec<Event> {
@@ -917,6 +940,32 @@ mod tests {
     }
 
     struct TestDir(PathBuf);
+
+    #[test]
+    #[ignore = "requires a running, unpaired Codex++ Monitor and an explicit test profile"]
+    fn codex_monitor_live() {
+        let root = TestDir::new();
+        let mut bridge = Bridge::start(&root.0, egui::Context::default()).unwrap();
+        bridge.authorize(monitor::SOURCE, "Monitor").unwrap();
+        let dir = PathBuf::from(std::env::var_os("MONITOR_TEST_PROFILE").unwrap()).join("plugin-notices");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{}.json", monitor::SOURCE));
+        fs::hard_link(bridge.connection_file(monitor::SOURCE), &path).unwrap();
+        let until = Instant::now() + Duration::from_secs(45);
+        let mut active = false;
+        while Instant::now() < until {
+            if let Some(snapshot) = bridge.monitor_snapshot() {
+                println!("connected={} sessions={}",snapshot["connected"],snapshot["sessions"]);
+                if snapshot["sessions"].as_array().unwrap().iter().any(|r| r["state"] == "Running") {
+                    active = true;
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+        fs::remove_file(path).unwrap();
+        assert!(active);
+    }
 
     impl TestDir {
         fn new() -> Self {

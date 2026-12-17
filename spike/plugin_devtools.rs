@@ -200,6 +200,7 @@ impl LocalPlugins {
         {
             record.device_use_granted &= package.manifest.declares_device_use();
             record.codex_tasks_granted &= package.manifest.has_capability("codex.tasks");
+            if !package.manifest.has_capability("codex.monitor") { record.monitor_granted_at = None; }
             record.selection_shortcut = None;
         }
         record.package = Some(package);

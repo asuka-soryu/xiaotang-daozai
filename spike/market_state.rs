@@ -542,6 +542,8 @@ impl LocalPlugins {
                 source_grant: None,
                 device_use_granted: false,
                 codex_tasks_granted: false,
+                #[cfg(windows)]
+                monitor_granted_at: None,
                 selection_shortcut: None,
                 quota_accounts: BTreeSet::new(),
                 launch_apps: BTreeMap::new(),
@@ -1016,6 +1018,7 @@ fn prepare_record_with_file_review(
     record.values = values;
     record.device_use_granted &= package.manifest.declares_device_use();
     record.codex_tasks_granted &= package.manifest.has_capability("codex.tasks");
+    if !package.manifest.has_capability("codex.monitor") { record.monitor_granted_at = None; }
     record.selection_shortcut = None;
     if !package.manifest.has_capability("quota.read") { record.quota_accounts.clear(); }
     record.launch_apps.clear();

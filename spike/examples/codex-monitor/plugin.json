@@ -1,0 +1,20 @@
+{
+  "id": "lumiisle.codex-monitor",
+  "name": "Codex Monitor",
+  "author": "Asuka",
+  "version": "1.0.0",
+  "api": 1,
+  "runtime": "js",
+  "entry": "main.js",
+  "cover": "cover.png",
+  "owner": "status",
+  "capabilities": ["status.page", "codex.monitor", "quota.read", "settings", "timer", "storage", "notice", "island.pinned"],
+  "permissions": {},
+  "refreshSeconds": 60,
+  "dataVersion": 1,
+  "settings": [{"key":"notify_start", "type":"switch", "label":"任务开始时提醒", "default":"false"}],
+  "statusLayout": {
+    "components": [{"type":"state"}, {"type":"summary"}, {"type":"list"}, {"type":"text"}],
+    "style": {"density":"compact", "icon":"clock"}
+  }
+}

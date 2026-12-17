@@ -759,6 +759,7 @@ fn owner_settings_tab(owner: &str) -> usize {
 fn standalone_settings_page(manifest: &Manifest) -> bool {
     manifest.owner == "status" && manifest.is_status_page()
         && (manifest.has_settings_content() || manifest.source_kind().is_some() || manifest.has_capability("codex.tasks")
+            || manifest.has_capability("codex.monitor")
             || manifest.events.as_ref().is_some_and(|events| events.contains(&EventName::DeviceUse)))
 }
 
@@ -2613,6 +2614,8 @@ impl LocalPlugins {
         #[cfg(windows)]
         let codex_tasks = manifest.has_capability("codex.tasks").then(|| self.codex_tasks_granted(id));
         #[cfg(windows)]
+        let monitor = manifest.has_capability("codex.monitor").then_some(record.monitor_granted_at.is_some());
+        #[cfg(windows)]
         let selection = manifest.has_capability("selection.read").then_some(record.selection_shortcut);
         let standalone = standalone_settings_page(manifest);
         let quota_access = manifest.has_capability("quota.read").then(|| record.quota_accounts.clone());
@@ -2707,7 +2710,7 @@ impl LocalPlugins {
             self.open_source_dialog(ui, id);
         }
         #[cfg(windows)]
-        if device_use.is_some() || codex_tasks.is_some() || selection.is_some() {
+        if device_use.is_some() || codex_tasks.is_some() || monitor.is_some() || selection.is_some() {
             settings_label(ui, crate::tr!("插件授权", "Plugin permissions"));
             settings_card(ui, |ui| {
                 if let Some(granted) = device_use {
@@ -2717,6 +2720,13 @@ impl LocalPlugins {
                         if let Err(error) = self.set_device_use_grant(id, !granted) {
                             self.notice = error.to_string();
                         }
+                    }
+                }
+                if let Some(granted) = monitor {
+                    if device_use.is_some() { ui.separator(); }
+                    if plugin_setting_switch_row(ui, "monitor-grant", "Codex Monitor",
+                        crate::tr!("读取本机 Codex++ 会话和轮次标识、状态与时间。", "Read local Codex++ session and turn IDs, status and timestamps."), granted, true) {
+                        if let Err(error) = self.set_monitor_grant(id, !granted) { self.notice = error.to_string(); }
                     }
                 }
                 if let Some(granted) = codex_tasks {

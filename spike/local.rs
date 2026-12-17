@@ -315,6 +315,9 @@ struct Record {
     codex_tasks_granted: bool,
     #[cfg(windows)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    monitor_granted_at: Option<i64>,
+    #[cfg(windows)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     selection_shortcut: Option<plugin_selection::Shortcut>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     quota_accounts: BTreeSet<String>,
@@ -758,6 +761,9 @@ impl Manifest {
             || selection && (!cfg!(windows) || m.owner != "status")
         {
             return Err(fail("划词读取需要 Windows 独立状态页，并同时声明 selection.read 和 selection.triggered"));
+        }
+        if m.has_capability("codex.monitor") && (!cfg!(windows) || m.owner != "status" || m.has_capability("codex.tasks")) {
+            return Err(fail("Codex Monitor 仅用于独立的 Windows 状态页"));
         }
         if (m.has_capability("codex.tasks") || m.has_capability("file.drop")) && (!cfg!(windows) || m.owner != "status") {
             return Err(fail("Codex 任务与文件拖放需要 Windows 独立状态页"));
@@ -1287,6 +1293,9 @@ impl Package {
         if let Some(codex) = codex.filter(|_| self.manifest.has_capability("codex.tasks")) {
             input["codexTasks"] = codex.clone();
         }
+        if let Some(snapshot) = codex.filter(|_| self.manifest.has_capability("codex.monitor")) {
+            input["codexMonitor"] = snapshot.clone();
+        }
         if self.manifest.has_capability("input.state") {
             input["inputState"] = serde_json::to_value(mock.and_then(|input| input.input_state.as_ref()).or(input_state))?;
         }
@@ -1621,6 +1630,8 @@ pub struct LocalPlugins {
     codex_watcher: super::codex_tasks::Watcher,
     #[cfg(windows)]
     codex_snapshot: super::codex_tasks::Snapshot,
+    #[cfg(windows)]
+    monitor: Value,
     calendar_day: String,
     next: BTreeMap<String, RefreshDeadline>,
     #[cfg(windows)]
@@ -1683,6 +1694,8 @@ impl LocalPlugins {
             codex_watcher: Default::default(),
             #[cfg(windows)]
             codex_snapshot: Default::default(),
+            #[cfg(windows)]
+            monitor: json!({"connected":false,"sessions":[],"events":[]}),
             calendar_day: String::new(),
             next: BTreeMap::new(),
             #[cfg(windows)]
@@ -2020,6 +2033,8 @@ impl LocalPlugins {
             #[cfg(windows)]
             codex_tasks_granted: false,
             #[cfg(windows)]
+            monitor_granted_at: None,
+            #[cfg(windows)]
             selection_shortcut: None,
             quota_accounts: BTreeSet::new(),
             launch_apps: BTreeMap::new(),
@@ -2181,6 +2196,24 @@ impl LocalPlugins {
         Ok(())
     }
     #[cfg(windows)]
+    pub(crate) fn update_codex_monitor(&mut self, snapshot: Value) {
+        self.monitor = snapshot;
+        self.next.retain(|id,_| self.records.get(id).is_none_or(|r| r.monitor_granted_at.is_none()));
+    }
+
+    #[cfg(windows)]
+    fn set_monitor_grant(&mut self, id: &str, granted: bool) -> Result<()> {
+        let mut record = self.installed(id)?;
+        if !record.package.as_ref().unwrap().manifest.has_capability("codex.monitor") {
+            return Err(fail("未声明 Codex Monitor 能力"));
+        }
+        record.monitor_granted_at = granted.then(|| chrono::Utc::now().timestamp_millis());
+        self.put(id,record)?;
+        self.forget_view(id);
+        Ok(())
+    }
+
+    #[cfg(windows)]
     fn codex_tasks_granted(&self, id: &str) -> bool {
         self.records.get(id).is_some_and(|record| {
             record.codex_tasks_granted
@@ -2309,6 +2342,7 @@ impl LocalPlugins {
             {
                 r.device_use_granted = false;
                 r.codex_tasks_granted = false;
+                r.monitor_granted_at = None;
                 r.selection_shortcut = None;
             }
             r.status_page_disabled = false;
@@ -2736,6 +2770,15 @@ impl LocalPlugins {
             let script_logs = self.devtools.logs.clone();
             #[cfg(windows)]
             let codex = self.codex_tasks_granted(&id).then(|| self.codex_snapshot.clone());
+            #[cfg(windows)]
+            let monitor = r.monitor_granted_at.filter(|_| r.package.as_ref().unwrap().manifest.has_capability("codex.monitor")).map(|since| {
+                let mut snapshot = self.monitor.clone();
+                let cutoff = since.max(chrono::Utc::now().timestamp_millis() - 20_000);
+                if let Some(events) = snapshot["events"].as_array_mut() {
+                    events.retain(|e| e["lastSeenAt"].as_i64().is_some_and(|t| t >= cutoff));
+                }
+                snapshot
+            });
             let input_state = r.package.as_ref().filter(|pkg| pkg.manifest.has_capability("input.state"))
                 .and(self.input_state.as_ref()).cloned();
             let quota_accounts = self.shared_quota(&r);
@@ -2800,7 +2843,7 @@ impl LocalPlugins {
                     && matches!(&source, SourceInput::Multiple(_))
                     && !source.ready();
                 #[cfg(windows)]
-                let codex_input = codex.as_ref().map(serde_json::to_value).transpose().map_err(|error| error.to_string())?;
+                let codex_input = codex.as_ref().map(serde_json::to_value).transpose().map_err(|error| error.to_string())?.or(monitor);
                 #[cfg(not(windows))]
                 let codex_input: Option<Value> = None;
                 #[cfg(windows)]
