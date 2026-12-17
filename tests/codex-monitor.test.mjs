@@ -47,8 +47,11 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
   assert.equal(pinned.width,58);
   const serializedNodes = JSON.stringify(pinned.nodes);
   assert.match(serializedNodes,/\"path\":\"M7 3/);
-  assert.equal(pinned.nodes[0].loop.kind,'spin');
-  assert.equal(pinned.nodes[0].loop.period_ms,4000);
+  assert.equal(pinned.nodes[0].loop.kind,'pulse');
+  assert.equal(pinned.nodes[0].loop.period_ms,2600);
+  assert.equal(pinned.nodes[0].group[0].loop.kind,'spin');
+  assert.equal(pinned.nodes[0].group[0].loop.period_ms,4200);
+  assert.equal(pinned.nodes[0].group[0].group.filter(n => n.arc).length,3);
   assert.equal(pinned.nodes[1].translate[0],6.6);
   assert.equal(pinned.nodes[1].translate[1],4.2);
   assert.equal(pinned.nodes[1].scale,0.72);

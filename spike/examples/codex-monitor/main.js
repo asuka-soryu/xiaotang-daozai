@@ -61,10 +61,14 @@ function quota(account) {
 function pinnedCanvas(runningCount, dailyQuota) {
   const remaining = Number.isFinite(dailyQuota?.pct) ? Math.max(0,Math.min(100,dailyQuota.pct)) : null;
   const nodes = [
-    {group:[
-      {arc:{c:[0,0],r:9,start:-70,sweep:280},stroke:runningCount ? '#348FFF' : '#41536A',width:1.5,cap:'round'},
-      {circle:[7.2,-5.2,1.35],fill:runningCount ? '#8AC7FF' : '#53657B'}
-    ],translate:[12,11],...(runningCount ? {loop:{kind:'spin',period_ms:4000}} : {})},
+    {group:[{group:[
+      {arc:{c:[0,0],r:9,start:-70,sweep:280},stroke:runningCount ? '#245FAE' : '#41536A',width:1.0,cap:'round'},
+      {arc:{c:[0,0],r:9,start:-70,sweep:210},stroke:runningCount ? '#348FFF' : '#41536A',width:1.25,cap:'round'},
+      {arc:{c:[0,0],r:9,start:-70,sweep:130},stroke:runningCount ? '#8AC7FF' : '#53657B',width:1.55,cap:'round'},
+      {circle:[7.2,-5.2,1.45],fill:runningCount ? '#D6EEFF' : '#53657B'},
+      {circle:[4.4,-7.8,0.65],fill:runningCount ? '#8AC7FF' : '#53657B'}
+    ],...(runningCount ? {loop:{kind:'spin',period_ms:4200}} : {})}],translate:[12,11],
+      ...(runningCount ? {loop:{kind:'pulse',period_ms:2600}} : {})},
     {group:[{path:'M7 3 L12 6 L12 10 L9 12 L9 8 L7 7 L5 8 L5 12 L2 10 L2 6 Z M3 14 L6 12 L8 13 L10 12 L13 14 L10 16 L8 15 L6 16 Z',
       fill:'#F1F7FF'}],translate:[6.6,4.2],scale:0.72},
     {circle:[46,11,8.7],stroke:'#28313D',width:2.4},
