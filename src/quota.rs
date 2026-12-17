@@ -674,7 +674,7 @@ fn fetch_subscription_at(agent:&ureq::Agent,account:&Account,url:&str)->Result<S
                 write!(stream,"HTTP/1.1 {status}\r\nRetry-After: 77\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
                 if status=="200 OK"{
                     assert!(headers.iter().any(|h|h=="authorization: bearer renewed-fixture"));
-                    assert!(headers.iter().any(|h|h==concat!("user-agent: daozai/",env!("CARGO_PKG_VERSION"))));
+                    assert!(headers.iter().any(|h|h==concat!("user-agent: lumiisle/",env!("CARGO_PKG_VERSION"))));
                 }
             }
         });
