@@ -16,9 +16,8 @@ function clean(s) {
 const number = n => String(+n.toFixed(4));
 const text = (s,x,y,size,fill,width,weight=400,align='left') =>
   ({text:s,at:[x,y],size,fill,weight,align,max_width:width,lines:1});
-const line = (x,y,w) => ({line:[x,y,x+w,y],stroke:'#A9C8FF26',width:1});
-const card = (y,h) => ({rect:[1,y,385,h],r:14,stroke:'#A9CCFF30',width:1,
-  fill:{linear:[[1,y],[386,y+h]],stops:[[0,'#233755E8'],[1,'#17243BD9']]}});
+const line = (x,y,w) => ({line:[x,y,x+w,y],stroke:'#FFFFFF1A',width:1});
+const card = (y,h) => ({rect:[1,y,385,h],r:14,stroke:'#FFFFFF20',width:1,fill:'#20202099'});
 
 function resetTime(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
