@@ -47,15 +47,16 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
   assert.equal(pinned.width,58);
   const serializedNodes = JSON.stringify(pinned.nodes);
   assert.match(serializedNodes,/\"path\":\"M7 3/);
-  assert.equal(pinned.nodes[0].loop.kind,'pulse');
-  assert.equal(pinned.nodes[0].loop.period_ms,2600);
-  assert.equal(pinned.nodes[0].group[0].loop.kind,'spin');
-  assert.equal(pinned.nodes[0].group[0].loop.period_ms,4200);
-  assert.equal(pinned.nodes[0].group[0].group.filter(n => n.arc).length,3);
-  assert.equal(pinned.nodes[1].translate[0],6.6);
-  assert.equal(pinned.nodes[1].translate[1],4.2);
-  assert.equal(pinned.nodes[1].scale,0.72);
-  assert.ok(pinned.nodes[1].group.some(n => n.path));
+  const indicator = pinned.nodes[1];
+  assert.equal(Array.from(indicator.circle).join(','),'17.5,18,2');
+  assert.equal(indicator.fill,'#57E5AE');
+  assert.equal(indicator.glow,true);
+  assert.equal(indicator.loop.kind,'pulse');
+  assert.equal(indicator.loop.period_ms,2800);
+  assert.equal(pinned.nodes[0].translate[0],6.6);
+  assert.equal(pinned.nodes[0].translate[1],4.2);
+  assert.equal(pinned.nodes[0].scale,0.72);
+  assert.ok(pinned.nodes[0].group.some(n => n.path));
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').animate.ms,300);
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').arc.sweep,115.2);
   assert.match(pinned.nodes.find(n => n.id==='daily-quota-value').text,/^32%$/);
@@ -63,9 +64,16 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
 
   const idle = refresh({codexMonitor:{connected:true,sessions:[]},
     quotaAccounts:[{name:'Relay',stale:true,reason:'stale'}]});
-  assert.equal(idle.pinned.canvas.nodes[0].loop,undefined);
+  assert.equal(idle.pinned.canvas.nodes[1].loop,undefined);
+  assert.equal(idle.pinned.canvas.nodes[1].glow,undefined);
+  assert.equal(idle.pinned.canvas.nodes[1].fill,'#65707C');
   assert.equal(idle.pinned.canvas.nodes.find(n => n.text==='--').fill,'#8B929B');
   assert.equal(idle.pinned.canvas.nodes.some(n => n.id==='daily-quota-arc'),false);
+
+  const completed = refresh({codexMonitor:{connected:true,sessions:[{...row,state:'Completed'}]}});
+  assert.equal(completed.pinned.canvas.nodes[1].fill,'#648775');
+  assert.equal(completed.pinned.canvas.nodes[1].loop,undefined);
+  assert.equal(completed.pinned.canvas.nodes[1].glow,undefined);
 });
 
 test('starts are opt-in and disconnects cannot notify', () => {
