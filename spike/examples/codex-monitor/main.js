@@ -251,8 +251,10 @@ function refresh(input) {
     seen.push(e.id);
     if (e.state === 'Running' && (input.settings || {}).notify_start !== 'true') continue;
     if (e.state === 'Unknown' || !phases[e.state]) continue;
-    output.notice = {id:e.id, title:'Codex · ' + (e.state === 'Running' ? '开始执行' : phases[e.state][0]),
-      body:'会话 ' + e.sessionId.slice(-8)};
+    if (e.state === 'Running') {
+      output.notice = {id:e.id, title:'Codex · 开始执行',
+        body:'会话 ' + e.sessionId.slice(-8)};
+    }
     break;
   }
   output.storage = {...view,seen:seen.slice(-64)};

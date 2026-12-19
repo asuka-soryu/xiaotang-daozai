@@ -182,12 +182,17 @@ test('daily countdown rolls over at local midnight without changing weekly reset
   assert.ok(newYorkLabels.includes('01小时00分后重置'));
 });
 
-test('starts are opt-in and disconnects cannot notify', () => {
+test('only opted-in starts notify; completed events and disconnects stay silent', () => {
   const settings = {notify_start:'true'};
   assert.equal(refresh({codexMonitor:snapshot}).notice,undefined);
   const first = refresh({codexMonitor:snapshot, settings});
   assert.equal(first.notice.id,snapshot.events[0].id);
   assert.equal(refresh({codexMonitor:snapshot,settings,storage:first.storage}).notice,undefined);
+  const completed = {...row,state:'Completed'};
+  const completedMonitor = {connected:true,sessions:[completed],
+    events:[{...completed,id:'one:session:t1:Completed'}]};
+  assert.equal(refresh({codexMonitor:completedMonitor}).notice,undefined);
+  assert.equal(refresh({codexMonitor:completedMonitor,settings}).notice,undefined);
   const offline = refresh({codexMonitor:{...snapshot,connected:false},settings});
   assert.equal(offline.notice,undefined);
   assert.match(offline.status.items[0].detail,/状态未知/);
