@@ -10160,6 +10160,26 @@ fn compact_canvas_preserves_panel_and_notice_pixels(){
 }
 
 #[test]
+fn external_notice_uses_capsule_text_color(){
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let mut h=H::new();
+    h.app.settings.skin=crate::model::Skin::Fluid;
+    h.app.settings.island_shape=crate::model::IslandShape::Pill;
+    h.app.settings.read_notifications=true;
+    h.app.settings.notification_preview=true;
+    h.frame(vec![]);
+    h.app.receive_notification("测试应用".into(),"external.test".into(),"下载完成".into());
+    for _ in 0..45 { h.t+=1.0/60.0; h.frame(vec![]); }
+    for label in ["测试应用","下载完成"] {
+        let color=h.shapes.iter().find_map(|s|match &s.shape {
+            egui::Shape::Text(t) if t.galley.text()==label=>Some(t.fallback_color),
+            _=>None,
+        });
+        assert_eq!(color,Some(crate::theme::WHITE),"{label}");
+    }
+}
+
+#[test]
 fn external_notice_respects_permissions_masks_preview_and_never_reemits(){
  let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();h.frame(vec![]);
  h.app.receive_notification("系统音量".into(),"external.test".into(),"验证码 123456".into());assert!(h.app.alerts.is_empty());

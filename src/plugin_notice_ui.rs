@@ -258,7 +258,7 @@ impl App {
         let session = notice.session.is_some();
         let caption = notice_title(notice, false);
         let caption_width = if session && preview { 84.0 } else if session || preview { 154.0 } else { 223.0 };
-        c.centered_text(42.0, 30.0, &c.fit(caption, 10.5, W::Regular, caption_width), 10.5, W::Regular, theme::GRAY, H::Left);
+        c.centered_text(42.0, 30.0, &c.fit(caption, 10.5, W::Regular, caption_width), 10.5, W::Regular, theme::WHITE, H::Left);
         let open = session && button(c, 204.0, 10.0, 64.0, action_label(notice, false), ("notice-banner-open", source, id));
         let details_label = if notice.title.is_some() { crate::tr!("查看详情", "Details") } else { crate::tr!("查看回复", "View reply") };
         let details = preview && button(c, if session { 132.0 } else { 204.0 }, 10.0, 66.0, details_label, ("notice-banner-body", source, id));
