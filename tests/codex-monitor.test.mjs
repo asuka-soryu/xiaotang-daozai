@@ -61,6 +61,29 @@ test('daily and monthly relay quotas render as paired rings only for one account
   assert.deepEqual(Array.from(nodes.find(n => n.rect?.[2]===385 && n.rect?.[3]===78).rect),[1,91,385,78]);
   assert.deepEqual(Array.from(nodes.find(n => n.id==='daily-quota-arc').arc.c),[42,130]);
   assert.equal(nodes.find(n => n.id==='daily-quota-arc').arc.r,24);
+  for (const period of ['daily','monthly']) {
+    const track = nodes.find(n => n.id===`${period}-quota-track`);
+    const arc = nodes.find(n => n.id===`${period}-quota-arc`);
+    assert.deepEqual(Array.from(track.circle.slice(0,2)),Array.from(arc.arc.c));
+    assert.equal(track.circle[2],arc.arc.r);
+    assert.equal(track.animate.ms,arc.animate.ms);
+    assert.equal(track.animate.ease,arc.animate.ease);
+  }
+  const percent = nodes.find(n => n.text==='15.2%');
+  assert.equal(percent.size,13);
+  assert.equal(percent.max_width,42);
+  const full = refresh({quotaAccounts:[{id:'relay-full',name:'Relay',snapshot:{
+    relay:{amounts:[
+      {label:'daily',remaining:99.9,limit:100,unit:'USD'},
+      {label:'monthly',remaining:500,limit:1000,unit:'USD'}
+    ]},
+    windows:[
+      {label:'daily',seconds:86400,remaining:99.9},
+      {label:'monthly',seconds:2592000,remaining:50}
+    ]
+  }}]}).canvas.nodes.find(n => n.text==='99.9%');
+  assert.equal(full.size,13);
+  assert.equal(full.max_width,42);
 
   const separateAccounts = refresh({quotaAccounts:[
     {...account,id:'relay-day',snapshot:{...account.snapshot,relay:{amounts:[account.snapshot.relay.amounts[0]]},windows:[account.snapshot.windows[0]]}},

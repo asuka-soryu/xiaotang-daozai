@@ -168,12 +168,14 @@ function panel(rows,overall,summary,quotas,view) {
         : Number.isFinite(usedPct) ? `本月已用 ${+Math.max(0,Math.min(100,usedPct)).toFixed(1)}%`
           : q.reset || '本月重置';
       nodes.push(text(daily ? '日额度剩余' : '月额度剩余',tx,top+22,12,white,112,600),
-        {circle:[cx,cy,24],stroke:'#90B7F02F',width:4.8},
+        {id:daily ? 'daily-quota-track' : 'monthly-quota-track',
+          circle:[cx,cy,24],stroke:'#90B7F02F',width:4.8,
+          animate:{ms:420,ease:'linear'}},
         {id:daily ? 'daily-quota-arc' : 'monthly-quota-arc',
           arc:{c:[cx,cy],r:24,start:-90,sweep:pct*3.6},
           stroke:daily ? '#47ACFF' : '#9598FF',width:4.8,cap:'round',
           animate:{ms:420,ease:'linear'}},
-        text(percent,cx,cy+6,17,white,52,700,'center'),
+        text(percent,cx,cy+5,13,white,42,700,'center'),
         text(q.amountLine || q.value,tx,top+44,11,muted,112,500),
         text(note,tx,top+64,10.5,muted,112,400));
     });
