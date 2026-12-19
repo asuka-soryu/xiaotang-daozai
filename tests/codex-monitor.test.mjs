@@ -66,8 +66,8 @@ test('daily and monthly relay quotas render as paired rings only for one account
     const arc = nodes.find(n => n.id===`${period}-quota-arc`);
     assert.deepEqual(Array.from(track.circle.slice(0,2)),Array.from(arc.arc.c));
     assert.equal(track.circle[2],arc.arc.r);
-    assert.equal(track.animate.ms,arc.animate.ms);
-    assert.equal(track.animate.ease,arc.animate.ease);
+    assert.equal(track.animate,undefined);
+    assert.equal(arc.animate,undefined);
   }
   const percent = nodes.find(n => n.text==='15.2%');
   assert.equal(percent.size,13);
