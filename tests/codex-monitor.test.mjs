@@ -35,6 +35,73 @@ test('relay, stale data and unauthorized accounts', () => {
   assert.match(refresh({}).status.note,/未授权/);
 });
 
+test('daily and monthly relay quotas render as paired rings only for one account', () => {
+  const account = {id:'relay-one',name:'Codex 中转站',snapshot:{
+    relay:{amounts:[
+      {label:'日额度',remaining:7.5977,limit:50,unit:'USD'},
+      {label:'月额度',remaining:605.3642,limit:1000,unit:'USD'}
+    ]},
+    windows:[
+      {label:'日额度',seconds:86400,remaining:15.1954},
+      {label:'月额度',seconds:2592000,remaining:60.53642}
+    ]
+  }};
+  const paired = refresh({now:Date.UTC(2026,11,19,7,55,30),tz:{offset_minutes:480},
+    quotaAccounts:[account]});
+  const nodes = paired.canvas.nodes;
+  assert.ok(Math.abs(nodes.find(n => n.id==='daily-quota-arc').arc.sweep-54.70344)<1e-9);
+  assert.ok(Math.abs(nodes.find(n => n.id==='monthly-quota-arc').arc.sweep-217.931112)<1e-9);
+  assert.ok(nodes.some(n => n.text==='剩余 7.5977/50 USD'));
+  assert.ok(nodes.some(n => n.text==='剩余 605.3642/1000 USD'));
+  assert.ok(nodes.some(n => n.text==='08小时05分后重置'));
+  assert.ok(nodes.some(n => n.text==='日额度剩余'));
+  assert.ok(nodes.some(n => n.text==='月额度剩余'));
+  assert.ok(nodes.some(n => n.text==='本月已用 39.5%'));
+  assert.equal(nodes.some(n => n.text==='AI 中转站额度'),false);
+  assert.deepEqual(Array.from(nodes.find(n => n.rect?.[2]===385 && n.rect?.[3]===78).rect),[1,91,385,78]);
+  assert.deepEqual(Array.from(nodes.find(n => n.id==='daily-quota-arc').arc.c),[42,130]);
+  assert.equal(nodes.find(n => n.id==='daily-quota-arc').arc.r,24);
+
+  const separateAccounts = refresh({quotaAccounts:[
+    {...account,id:'relay-day',snapshot:{...account.snapshot,relay:{amounts:[account.snapshot.relay.amounts[0]]},windows:[account.snapshot.windows[0]]}},
+    {...account,id:'relay-month',snapshot:{...account.snapshot,relay:{amounts:[account.snapshot.relay.amounts[1]]},windows:[account.snapshot.windows[1]]}}
+  ]});
+  assert.equal(separateAccounts.canvas.nodes.some(n => n.id==='daily-quota-arc'),false);
+  assert.equal(separateAccounts.canvas.nodes.some(n => n.id==='monthly-quota-arc'),false);
+});
+
+test('paired quota rings show remaining balance when the provider reports usage', () => {
+  const result = refresh({quotaAccounts:[{id:'relay-used',name:'Relay',snapshot:{
+    relay:{amounts:[
+      {label:'daily',used:20,limit:100,unit:'USD'},
+      {label:'monthly',used:395,limit:1000,unit:'USD'}
+    ]},
+    windows:[
+      {label:'daily',seconds:86400,remaining:80},
+      {label:'monthly',seconds:2592000,remaining:60.5}
+    ]
+  }}]});
+  const nodes = result.canvas.nodes;
+  assert.ok(Math.abs(nodes.find(n => n.id==='daily-quota-arc').arc.sweep-288)<1e-9);
+  assert.ok(Math.abs(nodes.find(n => n.id==='monthly-quota-arc').arc.sweep-217.8)<1e-9);
+  assert.ok(nodes.some(n => n.text==='剩余 80/100 USD'));
+  assert.ok(nodes.some(n => n.text==='剩余 605/1000 USD'));
+  assert.ok(nodes.some(n => n.text==='本月已用 39.5%'));
+  assert.ok(Math.abs(result.pinned.canvas.nodes.find(n => n.id==='daily-quota-arc').arc.sweep-288)<1e-9);
+});
+
+test('Codex status icon uses the official mark with distinct motion and state symbols', () => {
+  const render = state => refresh({codexMonitor:{connected:true,sessions:[{...row,state}]}});
+  const running = render('Running').canvas.nodes;
+  assert.ok(running.some(n => n.image==='codex.svg'));
+  assert.ok(running.some(n => n.group?.[0]?.arc && n.loop?.kind==='spin'));
+  assert.ok(running.some(n => n.text==='Codex++ 会话状态'));
+  assert.equal(running.some(n => n.rect?.[0]===16 && n.rect?.[1]===40),false);
+  assert.ok(render('Completed').canvas.nodes.some(n => n.points?.length===3));
+  assert.equal(render('Aborted').canvas.nodes.filter(n => n.line?.length===4).length,2);
+  assert.ok(render('Unknown').canvas.nodes.some(n => n.text==='?'));
+});
+
 test('pinned capsule uses vector status and actual daily remaining percentage', () => {
   const result = refresh({
     now:Date.UTC(2026,11,19,7,55,30),

@@ -46,7 +46,8 @@ function quota(account, now, offsetMinutes) {
     const label = clean(a.label || w?.label);
     const title = label && label !== name ? name + ' · ' + label : name;
     if (a.unlimited) return rows.push({name:title,value:'不限量'});
-    const daily = w?.seconds === 86400 || /每日|今日|今天|daily|1d/i.test(label);
+    const daily = w?.seconds === 86400 || /日|daily|1d|24h/i.test(label);
+    const monthly = (w?.seconds >= 2419200 && w?.seconds <= 2764800) || /月|monthly|month|30d/i.test(label);
     const used = !Number.isFinite(a.remaining) && Number.isFinite(a.used);
     const amount = used ? a.used : a.remaining;
     const limit = Number.isFinite(a.limit) && a.limit > 0 ? a.limit : null;
@@ -54,7 +55,13 @@ function quota(account, now, offsetMinutes) {
     const pct = limit && Number.isFinite(amount) ? amount / limit * 100 : w?.remaining;
     const value = Number.isFinite(amount) ? `${kind} ${number(amount)}${limit ? ' / '+number(limit) : ''} ${clean(a.unit)}`.trim() : '';
     const valid = Number.isFinite(pct) && pct >= 0;
-    rows.push({name:title,kind,pct:valid ? pct : null,daily,
+    const remainingPct = valid ? used && limit ? 100 - pct : pct : null;
+    const accountKey = account.id || account.slot || `${account.provider || ''}:${account.source || ''}:${name}`;
+    const remainingAmount = used && limit ? Math.max(0,limit-amount) : amount;
+    const amountLine = Number.isFinite(remainingAmount)
+      ? `剩余 ${number(remainingAmount)}${limit ? '/'+number(limit) : ''} ${clean(a.unit)}`.trim()
+      : value;
+    rows.push({name:title,kind,pct:valid ? pct : null,remainingPct,daily,monthly,accountKey,amountLine,
       reset:daily ? dailyReset(now,offsetMinutes) : resetTime(w?.reset),
       value:value || (valid ? '' : '暂不可用'),warn:!valid && !value});
   }
@@ -63,11 +70,13 @@ function quota(account, now, offsetMinutes) {
     add(a,match >= 0 ? windows.splice(match,1)[0] : null);
   }
   for (const w of windows) add(w.amount || {},w);
+  rows.sort((a,b) => Number(b.daily) - Number(a.daily) || Number(b.monthly) - Number(a.monthly));
   return rows.length ? rows : [{name,value:'暂无可用额度',warn:true}];
 }
 
 function pinnedCanvas(runningCount, dailyQuota, state) {
-  const remaining = Number.isFinite(dailyQuota?.pct) ? Math.max(0,Math.min(100,dailyQuota.pct)) : null;
+  const rawRemaining = dailyQuota?.remainingPct ?? dailyQuota?.pct;
+  const remaining = Number.isFinite(rawRemaining) ? Math.max(0,Math.min(100,rawRemaining)) : null;
   const running = runningCount > 0;
   const indicator = state === 'succeeded' ? '#648775' : '#65707C';
   const nodes = [
@@ -105,11 +114,34 @@ function panel(rows,overall,summary,quotas,view) {
   const paging = expanded && rows.length > 3;
   const h = 80 + details.length*23;
   const color = overall[2];
+  const iconColor = color;
+  const running = overall[1] === 'running';
+  const icon = running
+    ? [{group:[
+        {arc:{c:[0,0],r:31,start:-90,sweep:286},stroke:{linear:[[-31,0],[31,0]],stops:[[0,'#2D68D2'],[1,'#35C8FF']]},width:6.5,cap:'round'},
+        {circle:[0,-31,2.8],fill:'#D9F7FF',glow:'#52C8FF'}
+      ],translate:[51,40],loop:{kind:'spin',period_ms:5200}}]
+    : [];
+  const marker = overall[1] === 'succeeded'
+    ? [{circle:[51,40,31],stroke:'#57E5AE88',width:5},
+      {points:[[69,61],[73,65],[80,56]],stroke:iconColor,width:2.5,cap:'round'}]
+    : overall[1] === 'paused'
+      ? [{circle:[51,40,31],stroke:iconColor+'88',width:5},
+        {line:[70,57,70,65],stroke:iconColor,width:2.5},
+        {line:[76,57,76,65],stroke:iconColor,width:2.5}]
+      : overall[1] === 'idle'
+        ? [{circle:[51,40,31],stroke:iconColor+'88',width:5},
+          text('?',76,67,10,iconColor,10,700,'center')]
+        : [{circle:[51,40,31],stroke:'#557194',width:5}];
   const nodes = [card(1,h),
-    {path:'M18 17 L24 23 L18 29 M27 29 H34',stroke:blue,width:2,cap:'round'},
-    text('Codex++ 会话状态',44,28,15,white,250,700),
-    {rect:[16,40,Math.min(339,42+Array.from(summary).length*14),29],r:14,fill:color+'18',stroke:color+'55',width:1},
-    {circle:[31,54.5,4],fill:color},text(summary,43,60,14,color,300,600)];
+    {circle:[51,40,31],stroke:'#20344F',width:7},
+    {circle:[51,40,32.5],stroke:'#526A8A',width:1.2},
+    ...icon,
+    ...marker,
+    {image:'codex.svg',rect:[39,28,24,24],fit:'contain'},
+    text('Codex++ 会话状态',106,31,16,white,231,700),
+    {circle:[109,58,3.8],fill:color,...(running ? {glow:true} : {})},
+    text(summary,122,63,14,color,220,600)];
   if (rows.length) nodes.push({points:expanded ? [[354,19],[360,25],[366,19]] : [[357,17],[363,23],[357,29]],stroke:muted,width:2,cap:'round'},
     {rect:[1,1,385,paging ? 38 : 78],r:14,fill:'#FFFFFF00',hit:{action:'details'},hover:{fill:'#FFFFFF09'}});
   if (paging) nodes.push({rect:[1,39,267,38],r:10,fill:'#FFFFFF00',hit:{action:'details'}});
@@ -121,6 +153,32 @@ function panel(rows,overall,summary,quotas,view) {
   if (paging) pager(nodes,'sessions',view.sessions,Math.ceil(rows.length/3),55);
   const top = h+11;
   const visible = quotas.slice(view.quota*2,view.quota*2+2);
+  const pairedPeriods = visible.length === 2 && visible[0].daily && visible[1].monthly &&
+    visible[0].accountKey === visible[1].accountKey && visible.every(q => Number.isFinite(q.remainingPct));
+  if (pairedPeriods) {
+    const height = 78;
+    nodes.push(card(top,height),{line:[195,top+9,195,top+69],stroke:'#FFFFFF1A',width:1});
+    visible.forEach(q => {
+      const daily = q.daily;
+      const cx = daily ? 42 : 235, cy = top+39, tx = daily ? 79 : 272;
+      const pct = Math.max(0,Math.min(100,q.remainingPct));
+      const percent = pct > 0 && pct < 0.1 ? '<0.1%' : +pct.toFixed(1)+'%';
+      const usedPct = q.kind === '已用' ? q.pct : 100-q.remainingPct;
+      const note = daily ? q.reset || '每日重置'
+        : Number.isFinite(usedPct) ? `本月已用 ${+Math.max(0,Math.min(100,usedPct)).toFixed(1)}%`
+          : q.reset || '本月重置';
+      nodes.push(text(daily ? '日额度剩余' : '月额度剩余',tx,top+22,12,white,112,600),
+        {circle:[cx,cy,24],stroke:'#90B7F02F',width:4.8},
+        {id:daily ? 'daily-quota-arc' : 'monthly-quota-arc',
+          arc:{c:[cx,cy],r:24,start:-90,sweep:pct*3.6},
+          stroke:daily ? '#47ACFF' : '#9598FF',width:4.8,cap:'round',
+          animate:{ms:420,ease:'linear'}},
+        text(percent,cx,cy+6,17,white,52,700,'center'),
+        text(q.amountLine || q.value,tx,top+44,11,muted,112,500),
+        text(note,tx,top+64,10.5,muted,112,400));
+    });
+    return {height:top+height+2,nodes};
+  }
   const height = 41+visible.length*78;
   nodes.push(card(top,height),{translate:[17,top+13],group:[
     {path:'M0 4 C0 -1 18 -1 18 4 C18 9 0 9 0 4 Z M0 8 Q9 13 18 8 V11 Q9 17 0 11 Z M0 14 Q9 19 18 14 V17 Q9 23 0 17 Z',fill:blue}]},
