@@ -37,7 +37,7 @@ test('relay, stale data and unauthorized accounts', () => {
 
 test('pinned capsule uses vector status and actual daily remaining percentage', () => {
   const result = refresh({
-    now:Date.now(),
+    now:new Date(2026,11,19,15,55,30).getTime(),
     codexMonitor:{connected:true,sessions:[{...row,state:'Running'}]},
     quotaAccounts:[{name:'Relay',snapshot:{relay:{amounts:[
       {label:'每日',remaining:32,limit:100,used:68,unit:'USD'}
@@ -58,7 +58,7 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').animate.ms,300);
   assert.equal(pinned.nodes.find(n => n.id==='daily-quota-arc').arc.sweep,115.2);
   assert.match(pinned.nodes.find(n => n.id==='daily-quota-value').text,/^32%$/);
-  assert.ok(result.canvas.nodes.some(n => n.text==='每日 00:00 重置'));
+  assert.ok(result.canvas.nodes.some(n => n.text==='08小时05分后重置'));
 
   const idle = refresh({codexMonitor:{connected:true,sessions:[]},
     quotaAccounts:[{name:'Relay',stale:true,reason:'stale'}]});
@@ -72,6 +72,22 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
   assert.equal(completed.pinned.canvas.nodes[1].fill,'#648775');
   assert.equal(completed.pinned.canvas.nodes[1].loop,undefined);
   assert.equal(completed.pinned.canvas.nodes[1].glow,undefined);
+});
+
+test('daily countdown rolls over at local midnight without changing weekly resets', () => {
+  const quotaAccounts = [{name:'Relay',snapshot:{windows:[
+    {label:'每日',remaining:30},
+    {label:'周',remaining:70,reset:new Date(2026,11,21,9,30).getTime()/1000}
+  ]}}];
+  for (const [now,expected] of [
+    [new Date(2026,11,19,23,59,59),'00小时01分后重置'],
+    [new Date(2026,11,20,0,0,0),'24小时00分后重置'],
+    [new Date(2026,11,20,0,1,0),'23小时59分后重置']
+  ]) {
+    const labels = refresh({now:now.getTime(),quotaAccounts}).canvas.nodes.map(n => n.text);
+    assert.ok(labels.includes(expected));
+    assert.ok(labels.includes('12/21 09:30 重置'));
+  }
 });
 
 test('starts are opt-in and disconnects cannot notify', () => {

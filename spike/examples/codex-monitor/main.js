@@ -27,7 +27,15 @@ function resetTime(seconds) {
   return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())} 重置`;
 }
 
-function quota(account) {
+function dailyReset(now) {
+  const midnight = new Date(now);
+  midnight.setHours(24,0,0,0);
+  const minutes = Math.ceil((midnight.getTime() - now) / 60000);
+  const pad = n => String(n).padStart(2,'0');
+  return `${pad(Math.floor(minutes / 60))}小时${pad(minutes % 60)}分后重置`;
+}
+
+function quota(account, now) {
   const reasons = {paused:'已暂停', unavailable:'暂不可用', pending:'等待刷新', stale:'数据已过期'};
   const name = clean(account.name || account.provider) || 'AI 额度';
   const snap = account.snapshot;
@@ -47,7 +55,7 @@ function quota(account) {
     const value = Number.isFinite(amount) ? `${kind} ${number(amount)}${limit ? ' / '+number(limit) : ''} ${clean(a.unit)}`.trim() : '';
     const valid = Number.isFinite(pct) && pct >= 0;
     rows.push({name:title,kind,pct:valid ? pct : null,daily,
-      reset:daily ? '每日 00:00 重置' : resetTime(w?.reset),
+      reset:daily ? dailyReset(now) : resetTime(w?.reset),
       value:value || (valid ? '' : '暂不可用'),warn:!valid && !value});
   }
   for (const a of snap.relay?.amounts || []) {
@@ -165,7 +173,8 @@ function refresh(input) {
   });
   const accounts = input.quotaAccounts || [];
   const quotas = [];
-  for (const account of accounts) quotas.push(...quota(account));
+  const now = input.now ?? Date.now();
+  for (const account of accounts) quotas.push(...quota(account,now));
   if (!quotas.length) quotas.push({value:'未授权账号',warn:true});
   const dailyQuota = quotas.find(q => q.daily);
   const previous = input.storage || {};
