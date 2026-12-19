@@ -23,14 +23,14 @@ test('expanded sessions, two quota periods and account paging fit the SDK canvas
   assert.match(labels(open),/重置.*68.5%.*25%/);
   assert.match(labels(click(open,'sessions_next')),/one \/ s3/);
   const next = click(open,'quota_next');
-  assert.match(labels(next),/B · 余额.*剩余 12 USD/);
+  assert.match(labels(next),/B · 余额.*剩余 12.0 USD/);
   assert.doesNotMatch(labels(next),/%|重置/);
   assert.doesNotMatch(labels(click(next,'details')),/one \/ s0/);
 });
 
 test('relay, stale data and unauthorized accounts', () => {
   const account = {name:'Relay',snapshot:{relay:{amounts:[{label:'余额',remaining:0,unit:'USD'}]}}};
-  assert.match(refresh({quotaAccounts:[account]}).status.note,/剩余 0 USD/);
+  assert.match(refresh({quotaAccounts:[account]}).status.note,/剩余 0.0 USD/);
   assert.match(refresh({quotaAccounts:[{...account,stale:true,reason:'stale'}]}).status.note,/数据已过期$/);
   assert.match(refresh({}).status.note,/未授权/);
 });

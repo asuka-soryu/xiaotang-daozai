@@ -13,7 +13,7 @@ function clean(s) {
   }
   return value.trim();
 }
-const number = n => String(+n.toFixed(4));
+const number = n => Number.isFinite(n) ? n.toFixed(1) : '';
 const text = (s,x,y,size,fill,width,weight=400,align='left') =>
   ({text:s,at:[x,y],size,fill,weight,align,max_width:width,lines:1});
 const line = (x,y,w) => ({line:[x,y,x+w,y],stroke:'#FFFFFF1A',width:1});
