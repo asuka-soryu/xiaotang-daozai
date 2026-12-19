@@ -98,8 +98,9 @@ export default function start({sessionQuery, dataDir, config = {}}) {
   }
   function heartbeat() {
     if (busy) return;
-    if (!connection) {
-      try { connection = JSON.parse(readFileSync(path, 'utf8')); } catch { return; }
+    try { connection = JSON.parse(readFileSync(path, 'utf8')); } catch {
+      connection = undefined;
+      return;
     }
     pending.push({source: online ? 'heartbeat' : 'connect', lastSeenAt: Date.now()});
     void flush();

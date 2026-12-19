@@ -23,14 +23,14 @@ test('expanded sessions, two quota periods and account paging fit the SDK canvas
   assert.match(labels(open),/重置.*68.5%.*25%/);
   assert.match(labels(click(open,'sessions_next')),/one \/ s3/);
   const next = click(open,'quota_next');
-  assert.match(labels(next),/B · 余额.*剩余 12 USD/);
+  assert.match(labels(next),/B · 余额.*剩余 12.0 USD/);
   assert.doesNotMatch(labels(next),/%|重置/);
   assert.doesNotMatch(labels(click(next,'details')),/one \/ s0/);
 });
 
 test('relay, stale data and unauthorized accounts', () => {
   const account = {name:'Relay',snapshot:{relay:{amounts:[{label:'余额',remaining:0,unit:'USD'}]}}};
-  assert.match(refresh({quotaAccounts:[account]}).status.note,/剩余 0 USD/);
+  assert.match(refresh({quotaAccounts:[account]}).status.note,/剩余 0.0 USD/);
   assert.match(refresh({quotaAccounts:[{...account,stale:true,reason:'stale'}]}).status.note,/数据已过期$/);
   assert.match(refresh({}).status.note,/未授权/);
 });
@@ -51,8 +51,8 @@ test('daily and monthly relay quotas render as paired rings only for one account
   const nodes = paired.canvas.nodes;
   assert.ok(Math.abs(nodes.find(n => n.id==='daily-quota-arc').arc.sweep-54.70344)<1e-9);
   assert.ok(Math.abs(nodes.find(n => n.id==='monthly-quota-arc').arc.sweep-217.931112)<1e-9);
-  assert.ok(nodes.some(n => n.text==='剩余 7.5977/50 USD'));
-  assert.ok(nodes.some(n => n.text==='剩余 605.3642/1000 USD'));
+  assert.ok(nodes.some(n => n.text==='剩余 7.6/50.0 USD'));
+  assert.ok(nodes.some(n => n.text==='剩余 605.4/1000.0 USD'));
   assert.ok(nodes.some(n => n.text==='08小时05分后重置'));
   assert.ok(nodes.some(n => n.text==='日额度剩余'));
   assert.ok(nodes.some(n => n.text==='月额度剩余'));
@@ -107,8 +107,8 @@ test('paired quota rings show remaining balance when the provider reports usage'
   const nodes = result.canvas.nodes;
   assert.ok(Math.abs(nodes.find(n => n.id==='daily-quota-arc').arc.sweep-288)<1e-9);
   assert.ok(Math.abs(nodes.find(n => n.id==='monthly-quota-arc').arc.sweep-217.8)<1e-9);
-  assert.ok(nodes.some(n => n.text==='剩余 80/100 USD'));
-  assert.ok(nodes.some(n => n.text==='剩余 605/1000 USD'));
+  assert.ok(nodes.some(n => n.text==='剩余 80.0/100.0 USD'));
+  assert.ok(nodes.some(n => n.text==='剩余 605.0/1000.0 USD'));
   assert.ok(nodes.some(n => n.text==='本月已用 39.5%'));
   assert.ok(Math.abs(result.pinned.canvas.nodes.find(n => n.id==='daily-quota-arc').arc.sweep-288)<1e-9);
 });
