@@ -377,6 +377,16 @@ mod tests {
     }
 
     #[test]
+    fn codex_monitor_icon_svg_decodes_with_the_canvas_loader() {
+        let image = CanvasImage::checked(
+            "codex.svg",
+            include_bytes!("examples/codex-monitor/codex.svg").to_vec(),
+        )
+        .unwrap();
+        assert_eq!(*image.size.get().unwrap(), [24, 24]);
+    }
+
+    #[test]
     fn canvas_texture_budget_keeps_used_images_alive_until_the_next_pass() {
         let ctx = egui::Context::default();
         let names: Vec<_> = (0..17).map(|i| format!("image-{i}.svg")).collect();

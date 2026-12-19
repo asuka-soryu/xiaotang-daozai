@@ -63,8 +63,7 @@ function pinnedCanvas(runningCount, dailyQuota, state) {
   const running = runningCount > 0;
   const indicator = state === 'succeeded' ? '#648775' : '#65707C';
   const nodes = [
-    {group:[{path:'M7 3 L12 6 L12 10 L9 12 L9 8 L7 7 L5 8 L5 12 L2 10 L2 6 Z M3 14 L6 12 L8 13 L10 12 L13 14 L10 16 L8 15 L6 16 Z',
-      fill:'#F1F7FF'}],translate:[6.6,4.2],scale:0.72},
+    {image:'codex.svg',rect:[2.5,2.5,15,15],fit:'contain'},
     {circle:[17.5,18,2],fill:running ? '#57E5AE' : indicator,
       ...(running ? {glow:true,loop:{kind:'pulse',period_ms:2800}} : {})},
     {circle:[46,11,8.7],stroke:'#28313D',width:2.4},

@@ -249,6 +249,20 @@ fn canvas_demo_assets_survive_install_and_market_round_trip() -> Result<()> {
 }
 
 #[test]
+fn codex_monitor_bundle_includes_its_capsule_icon() -> Result<()> {
+    let fixture = Fixture::new()?;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("spike/examples/codex-monitor/plugin.json");
+    let bundle = fixture.0.join("codex-monitor.zip");
+    market::pack(&path, &bundle)?;
+    let mut zip = zip::ZipArchive::new(fs::File::open(bundle)?)?;
+    let mut icon = String::new();
+    zip.by_name("codex.svg")?.read_to_string(&mut icon)?;
+    assert!(icon.contains("viewBox=\"0 0 24 24\""));
+    Ok(())
+}
+
+#[test]
 fn canvas_invalid_image_is_reported_in_status_and_devtools() -> Result<()> {
     let fixture = Fixture::new()?;
     let id = "fixture.canvas";
