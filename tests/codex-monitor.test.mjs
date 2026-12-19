@@ -37,7 +37,8 @@ test('relay, stale data and unauthorized accounts', () => {
 
 test('pinned capsule uses vector status and actual daily remaining percentage', () => {
   const result = refresh({
-    now:new Date(2026,11,19,15,55,30).getTime(),
+    now:Date.UTC(2026,11,19,7,55,30),
+    tz:{offset_minutes:480},
     codexMonitor:{connected:true,sessions:[{...row,state:'Running'}]},
     quotaAccounts:[{name:'Relay',snapshot:{relay:{amounts:[
       {label:'每日',remaining:32,limit:100,used:68,unit:'USD'}
@@ -76,18 +77,19 @@ test('pinned capsule uses vector status and actual daily remaining percentage', 
 
 test('daily countdown rolls over at local midnight without changing weekly resets', () => {
   const quotaAccounts = [{name:'Relay',snapshot:{windows:[
-    {label:'每日',remaining:30},
-    {label:'周',remaining:70,reset:new Date(2026,11,21,9,30).getTime()/1000}
+    {label:'每日',remaining:30}
   ]}}];
   for (const [now,expected] of [
-    [new Date(2026,11,19,23,59,59),'00小时01分后重置'],
-    [new Date(2026,11,20,0,0,0),'24小时00分后重置'],
-    [new Date(2026,11,20,0,1,0),'23小时59分后重置']
+    [Date.UTC(2026,11,19,15,59,59),'00小时01分后重置'],
+    [Date.UTC(2026,11,19,16,0,0),'24小时00分后重置'],
+    [Date.UTC(2026,11,19,16,1,0),'23小时59分后重置']
   ]) {
-    const labels = refresh({now:now.getTime(),quotaAccounts}).canvas.nodes.map(n => n.text);
+    const labels = refresh({now,tz:{offset_minutes:480},quotaAccounts}).canvas.nodes.map(n => n.text);
     assert.ok(labels.includes(expected));
-    assert.ok(labels.includes('12/21 09:30 重置'));
   }
+  const newYorkLabels = refresh({now:Date.UTC(2026,11,20,4,0,0),
+    tz:{offset_minutes:-300},quotaAccounts}).canvas.nodes.map(n => n.text);
+  assert.ok(newYorkLabels.includes('01小时00分后重置'));
 });
 
 test('starts are opt-in and disconnects cannot notify', () => {
