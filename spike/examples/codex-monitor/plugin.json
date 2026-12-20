@@ -12,7 +12,7 @@
   "owner": "status",
   "capabilities": ["status.page", "status.canvas", "action", "codex.monitor", "quota.read", "settings", "timer", "storage", "notice", "island.pinned"],
   "permissions": {},
-  "refreshSeconds": 60,
+  "refreshSeconds": 5,
   "dataVersion": 1,
   "settings": [{"key":"notify_start", "type":"switch", "label":"任务开始时提醒", "default":"false"}],
   "statusLayout": {
