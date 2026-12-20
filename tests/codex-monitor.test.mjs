@@ -9,6 +9,12 @@ const refresh = vm.runInNewContext(script + '\nrefresh');
 const row = {instanceId:'one', sessionId:'session', turnId:'t1', updatedAt:Date.now(), state:'Running'};
 const snapshot = {connected:true, sessions:[row], events:[{...row,id:'one:session:t1:Running'}]};
 
+test('Codex Monitor uses a valid non-loopback refresh interval', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../spike/examples/codex-monitor/plugin.json', import.meta.url), 'utf8'));
+  const seconds = manifest.refreshSeconds ?? 60;
+  assert.ok(Number.isInteger(seconds) && seconds >= 60 && seconds <= 86400);
+});
+
 test('expanded sessions, two quota periods and account paging fit the SDK canvas', () => {
   const input = {codexMonitor:{connected:true,sessions:Array.from({length:8},(_,i)=>({...row,sessionId:`s${i}`}))},
     quotaAccounts:[{name:'A',snapshot:{relay:{amounts:[{label:'日',remaining:68.5,limit:100,unit:'USD'}]},
