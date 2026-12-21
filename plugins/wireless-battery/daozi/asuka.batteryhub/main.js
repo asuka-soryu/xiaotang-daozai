@@ -23,17 +23,19 @@ function ring(d, x, y, size, expanded = false) {
     const span = 360-gap;
     const cap = gap || expanded ? "round" : "butt";
     const nodes = [{arc:{c:[14,14],r:11.75,start,sweep:span},stroke:"$text",opacity:0.28,width:2.5,cap}];
-    if (d.low && !expanded) {
-        nodes.push({circle:[14,14,11.75],stroke:d.color,width:2.5,
-            loop:{kind:"pulse",period_ms:1800}},
-            {circle:[14,14,9.4],stroke:d.color,width:0.7,opacity:0.28});
-    }
     if (d.battery > 0) {
         nodes.push({arc:{c:[14,14],r:11.75,start,sweep:span*d.battery/100},stroke:d.color,width:2.5,cap});
     }
     nodes.push({translate:expanded ? [9,6] : [6,6],scale:expanded ? 0.625 : 1,
         group:[{path,stroke:d.inactive ? "$muted" : "$text",width:1.15,cap:"round"}]});
     if (gap) nodes.push({translate:[10,0],scale:0.5,group:[{path:glyphs.bolt,fill:d.color}]});
+    if (d.low && !expanded) {
+        nodes.push({group:[
+            {circle:[28.5,6,3.2],fill:d.color},
+            {path:"M28.5 4.4 V6.3",stroke:"#17191C",width:0.95,cap:"round"},
+            {circle:[28.5,7.7,0.5],fill:"#17191C"}
+        ],loop:{kind:"pulse",period_ms:1400}});
+    }
     return {translate:[x,y],scale:size/28,group:nodes};
 }
 
@@ -86,11 +88,14 @@ function pinned(devices, s, size) {
     for (let i = 0; i < Math.min(list.length,32); i += count) {
         const group = list.slice(i,i+count);
         const nodes = [];
-        group.forEach((d,j) => {
-            nodes.push(ring(d,(size+6)*j,0,size));
-            if (named) nodes.push(text(Array.from(d.name).slice(0,24).join(""),size+5,size/2+4,11,"$text",149-size));
+        let width = 0;
+        group.forEach(d => {
+            const iconWidth = size * (d.low ? 32/28 : 1);
+            nodes.push(ring(d,width,0,size));
+            if (named) nodes.push(text(Array.from(d.name).slice(0,24).join(""),iconWidth+5,size/2+4,11,"$text",149-iconWidth));
+            width += iconWidth + 6;
         });
-        frames.push({width:named ? 156 : group.length*(size+6)-6, height:size, nodes});
+        frames.push({width:named ? 156 : width-6, height:size, nodes});
     }
     return {canvas:frames.length === 1 ? frames[0] : frames};
 }
