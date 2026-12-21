@@ -23,6 +23,11 @@ function ring(d, x, y, size, expanded = false) {
     const span = 360-gap;
     const cap = gap || expanded ? "round" : "butt";
     const nodes = [{arc:{c:[14,14],r:11.75,start,sweep:span},stroke:"$text",opacity:0.28,width:2.5,cap}];
+    if (d.low && !expanded) {
+        nodes.push({circle:[14,14,11.75],stroke:d.color,width:2.5,
+            loop:{kind:"pulse",period_ms:1800}},
+            {circle:[14,14,9.4],stroke:d.color,width:0.7,opacity:0.28});
+    }
     if (d.battery > 0) {
         nodes.push({arc:{c:[14,14],r:11.75,start,sweep:span*d.battery/100},stroke:d.color,width:2.5,cap});
     }
