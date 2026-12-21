@@ -68,10 +68,49 @@ pub(crate) struct Picker {
     rx:Option<Receiver<Result<Vec<Candidate>,String>>>,
     error:String,
     icons:crate::icons::Cache,
+    fullscreen:bool,
     /// 「全部添加」先进入确认状态，再点一次「确定添加」才真正添加。
     confirm_all:bool,
 }
 impl Picker {
+    #[cfg(test)]
+    pub(crate) fn open_fullscreen_for_test(&mut self) {
+        self.open = true;
+        self.fullscreen = true;
+        self.query.clear();
+        self.selected = None;
+    }
+
+    fn begin(&mut self, ctx: &egui::Context, fullscreen: bool) {
+        self.open = true;
+        self.fullscreen = fullscreen;
+        self.query.clear();
+        self.selected = None;
+        self.refresh(ctx);
+    }
+
+    pub(crate) fn fullscreen_settings(&mut self, ui: &mut egui::Ui, apps: &mut Vec<(String, String)>) {
+        crate::extras::settings_control_row(ui, crate::tr!("全屏时保持显示", "Keep Visible in Full Screen"), 175.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(crate::tr!("＋ 添加应用", "+ Add app")).clicked() {
+                    self.begin(ui.ctx(), true);
+                }
+            }).response
+        });
+        let mut remove = None;
+        for (index, (path, name)) in apps.iter().enumerate() {
+            ui.push_id(("fullscreen-exception", index), |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button("×").on_hover_text(crate::tr!("移除 {name}", "Remove {name}";)).clicked() {
+                        remove = Some(index);
+                    }
+                    ui.add(egui::Label::new(name).truncate()).on_hover_text(path.as_str());
+                });
+            });
+        }
+        if let Some(index) = remove { apps.remove(index); }
+    }
+
     fn refresh(&mut self,ctx:&egui::Context) {
         if self.rx.is_some(){return;}
         let (tx,rx)=mpsc::channel();self.rx=Some(rx);self.error.clear();self.selected=None;
@@ -100,7 +139,7 @@ impl Picker {
                 ui.separator();
                 crate::extras::settings_control_row(ui,crate::tr!("自定义应用", "Custom apps"),100.0,|ui|{
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                        if ui.button(crate::tr!("＋ 添加应用", "+ Add app")).clicked(){self.open=true;self.query.clear();self.refresh(ui.ctx());}
+                        if ui.button(crate::tr!("＋ 添加应用", "+ Add app")).clicked(){self.begin(ui.ctx(), false);}
                     }).response
                 });
                 ui.add_space(6.0);
@@ -133,12 +172,15 @@ impl Picker {
             });
         });
     }
-    fn reason(app:&Candidate,settings:&Settings)->Option<&'static str> {
-        if settings.avoid_browsers && app.browser {Some(crate::tr!("浏览器规则已覆盖", "Covered by the browser rule"))}
-        else if contains_app(&settings.avoid_apps,&app.path){Some(crate::tr!("已添加", "Added"))}else{None}
+    fn reason(app:&Candidate,apps:&[(String,String)],covers_browsers:bool)->Option<&'static str> {
+        if covers_browsers && app.browser {Some(crate::tr!("浏览器规则已覆盖", "Covered by the browser rule"))}
+        else if contains_app(apps,&app.path){Some(crate::tr!("已添加", "Added"))}else{None}
     }
     pub(crate) fn dialog(&mut self,ctx:&egui::Context,settings:&mut Settings) {
         if !self.open{return;}
+        let fullscreen = self.fullscreen;
+        let covers_browsers = !fullscreen && settings.avoid_browsers;
+        let apps = if fullscreen { &mut settings.fullscreen_exceptions } else { &mut settings.avoid_apps };
         if let Some(rx)=&self.rx {
             match rx.try_recv() {
                 Ok(result)=>{self.rx=None;match result{Ok(entries)=>self.entries=entries,Err(error)=>self.error=error}},
@@ -151,7 +193,9 @@ impl Picker {
             .frame(crate::extras::settings_modal_frame(ctx)).backdrop_color(Color32::from_black_alpha(110)).show(ctx,|ui|{
             ui.visuals_mut().override_text_color=Some(crate::settings_theme::color(ctx,Color32::from_gray(235),Color32::from_gray(30)));
             ui.set_width(410.0);
-            if crate::extras::settings_modal_title(ui,crate::tr!("添加应用", "Add app")){close=true;}
+            let title = if fullscreen { crate::tr!("添加全屏例外", "Add Full-Screen Exception") }
+                else { crate::tr!("添加应用", "Add app") };
+            if crate::extras::settings_modal_title(ui,title){close=true;}
             ui.label(egui::RichText::new(crate::tr!("选择正在运行的应用，添加后自动记住。", "Choose a running app to remember it.")).size(12.0).weak());
             ui.add_space(12.0);
             ui.add(egui::TextEdit::singleline(&mut self.query).hint_text(crate::tr!("搜索应用或窗口标题", "Search apps or window titles")).desired_width(f32::INFINITY));
@@ -163,7 +207,7 @@ impl Picker {
             egui::ScrollArea::vertical().id_salt("avoidance-apps").max_height((ctx.screen_rect().height()-250.0).clamp(100.0,285.0)).show(ui,|ui|{
                 if entries.is_empty() && self.rx.is_none(){ui.label(crate::tr!("未找到匹配的应用，请先打开应用后刷新。", "No matches. Open the app, then refresh."));}
                 for app in &entries {
-                    let reason=Self::reason(app,settings);
+                    let reason=Self::reason(app,apps,covers_browsers);
                     let (rect,response)=ui.allocate_exact_size(egui::vec2(ui.available_width(),58.0),egui::Sense::click());
                     if self.selected.as_ref().is_some_and(|p|same_app(p,&app.path)) {
                         ui.painter().rect_filled(rect,7.0,ui.visuals().selection.bg_fill);
@@ -186,8 +230,8 @@ impl Picker {
             });
             ui.add_space(12.0);
             // 二次确认：一次添加很多应用，先说清楚数量。
-            if self.confirm_all {
-                let addable=entries.iter().filter(|app|Self::reason(app,settings).is_none()).count();
+            if !fullscreen && self.confirm_all {
+                let addable=entries.iter().filter(|app|Self::reason(app,apps,covers_browsers).is_none()).count();
                 ui.add_space(8.0);
                 egui::Frame::new().fill(crate::settings_theme::color(ctx,Color32::from_rgb(51,41,26),Color32::from_rgb(255,246,230))).corner_radius(8.0).inner_margin(egui::Margin::symmetric(12,10)).show(ui,|ui|{
                     ui.set_width(ui.available_width());
@@ -196,7 +240,7 @@ impl Picker {
                     ui.horizontal(|ui|{
                         if ui.add_sized([88.0,28.0],egui::Button::new(crate::tr!("确定添加", "Confirm"))).clicked(){
                             for app in &entries {
-                                if Self::reason(app,settings).is_none(){settings.avoid_apps.push((stored_app_path(&app.path),app.name.clone()));}
+                                if Self::reason(app,apps,covers_browsers).is_none(){apps.push((stored_app_path(&app.path),app.name.clone()));}
                             }
                             self.confirm_all=false;close=true;
                         }
@@ -205,13 +249,13 @@ impl Picker {
                 });
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                let selected=self.entries.iter().find(|a|self.selected.as_ref().is_some_and(|p|same_app(p,&a.path)) && Self::reason(a,settings).is_none());
+                let selected=self.entries.iter().find(|a|self.selected.as_ref().is_some_and(|p|same_app(p,&a.path)) && Self::reason(a,apps,covers_browsers).is_none());
                 if ui.add_enabled(selected.is_some(),egui::Button::new(crate::tr!("添加", "Add")).min_size(egui::vec2(72.0,30.0))).clicked(){
-                    let app=selected.unwrap();settings.avoid_apps.push((stored_app_path(&app.path),app.name.clone()));close=true;
+                    let app=selected.unwrap();apps.push((stored_app_path(&app.path),app.name.clone()));close=true;
                 }
-                let addable=entries.iter().filter(|app|Self::reason(app,settings).is_none()).count();
-                let can_add_all=self.rx.is_none() && self.error.is_empty() && addable>0;
-                if !self.confirm_all {
+                if !fullscreen && !self.confirm_all {
+                    let can_add_all=self.rx.is_none() && self.error.is_empty()
+                        && entries.iter().any(|app|Self::reason(app,apps,covers_browsers).is_none());
                     if ui.add_enabled(can_add_all,egui::Button::new(crate::tr!("全部添加", "Add all")).min_size(egui::vec2(80.0,30.0)))
                         .on_hover_text(crate::tr!("添加当前列表中所有可添加的应用", "Add all available apps in this list")).clicked(){self.confirm_all=true;}
                 }
@@ -245,9 +289,10 @@ mod tests {
     fn picker_disables_duplicates_and_browser_rules_only_when_enabled() {
         let app=Candidate{path:r"D:\Quark\quark.exe".into(),name:"夸克".into(),title:"新标签页".into(),browser:true};
         let mut settings=Settings::default();
-        assert_eq!(Picker::reason(&app,&settings),Some("浏览器规则已覆盖"));
-        settings.avoid_browsers=false;assert_eq!(Picker::reason(&app,&settings),None);
+        assert_eq!(Picker::reason(&app,&settings.avoid_apps,settings.avoid_browsers),Some("浏览器规则已覆盖"));
+        assert_eq!(Picker::reason(&app,&settings.fullscreen_exceptions,false),None);
+        settings.avoid_browsers=false;assert_eq!(Picker::reason(&app,&settings.avoid_apps,settings.avoid_browsers),None);
         settings.avoid_apps.push((app.path.to_uppercase(),app.name.clone()));
-        assert_eq!(Picker::reason(&app,&settings),Some("已添加"));
+        assert_eq!(Picker::reason(&app,&settings.avoid_apps,settings.avoid_browsers),Some("已添加"));
     }
 }
