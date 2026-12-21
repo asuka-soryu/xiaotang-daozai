@@ -12277,9 +12277,10 @@ fn weather_chip_sits_after_the_clock_on_the_resident_bar(){
 fn weather_hover_opens_forecast_only_after_dwell_and_closes_on_leave() {
     use crate::{app::WEATHER_PAGE, model::{Dock, ExpandSpeed}};
     let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+    for (dock, floating) in [(Dock::Top, false), (Dock::Bottom, false), (Dock::Left, false), (Dock::Right, false), (Dock::Top, true)] {
         let mut h = H::new();
         h.app.settings.dock = dock;
+        h.app.settings.floating = floating;
         h.app.settings.expand_speed = ExpandSpeed::Standard;
         h.app.settings.pet = false;
         h.app.weather.snapshot = Some(crate::weather::Snapshot {
@@ -12298,10 +12299,12 @@ fn weather_hover_opens_forecast_only_after_dwell_and_closes_on_leave() {
         let original_page = h.app.page();
         let button = if dock.is_side() { "weather-side" } else { "weather-pill" };
         let point = h.ctx.read_response(egui::Id::new(("card", true, button))).unwrap().rect.center();
-        for _ in 0..6 { frame(&mut h, Some(point)); }
-        assert!(!h.app.open, "{dock:?}: a brief pass should not open the island");
-        frame(&mut h, None);
-        assert_eq!(h.app.page(), original_page, "{dock:?}: a brief pass should not change pages");
+        if !floating {
+            for _ in 0..6 { frame(&mut h, Some(point)); }
+            assert!(!h.app.open, "{dock:?}: a brief pass should not open the island");
+            frame(&mut h, None);
+            assert_eq!(h.app.page(), original_page, "{dock:?}: a brief pass should not change pages");
+        }
 
         h.app.weather.solar_open = true;
         let mut panel = Rect::NOTHING;
@@ -12315,8 +12318,25 @@ fn weather_hover_opens_forecast_only_after_dwell_and_closes_on_leave() {
         assert!(h.app.open, "{dock:?}: stay open under the stationary pointer");
         for _ in 0..15 { frame(&mut h, Some(panel.center())); }
         assert!(h.app.open, "{dock:?}: stay open when the pointer enters the panel");
-        for _ in 0..20 { frame(&mut h, None); }
+        assert_ne!(original_page, WEATHER_PAGE);
+        h.app.go(original_page, 1.0);
+        for _ in 0..20 {
+            frame(&mut h, None);
+            if !h.app.open { break; }
+        }
         assert!(!h.app.open, "{dock:?}: close normally without the click hold");
+
+        // Return while the collapse animation is still running.
+        for _ in 0..65 {
+            frame(&mut h, Some(point));
+            if h.app.open {
+                assert_eq!(h.app.page(), WEATHER_PAGE, "{dock:?}: reopen directly to Weather");
+                assert!(!h.app.weather.solar_open, "{dock:?}: reopen the forecast");
+            }
+        }
+        assert!(h.app.open, "{dock:?}: second hover should open under the stationary pointer");
+        for _ in 0..20 { frame(&mut h, None); }
+        assert!(!h.app.open, "{dock:?}: second hover cycle should close normally");
     }
 }
 
