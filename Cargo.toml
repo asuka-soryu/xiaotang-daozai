@@ -27,6 +27,7 @@ required-features = ["record"]
 
 [features]
 record = []
+test-build = []
 sdk-js = ["dep:ab_glyph"]
 sdk-material = [
   "dep:bytemuck", "dep:pollster",

@@ -52,10 +52,16 @@ const CMD_SETTINGS:u32=6;
 const TIMER_MENU: usize = 12;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+#[cfg(feature = "test-build")]
+const RUN_VALUE: PCWSTR = w!("LumiIsle.Test");
+#[cfg(not(feature = "test-build"))]
 const RUN_VALUE: PCWSTR = w!("LumiIsle");
 const STARTUP_APPROVED_RUN: PCWSTR =
     w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 const RUN_COMMAND_MAX: usize = 260;
+#[cfg(feature = "test-build")]
+const MUTEX_NAME: PCWSTR = w!("Local\\LumiIsle.Test.SingleInstance");
+#[cfg(not(feature = "test-build"))]
 const MUTEX_NAME: PCWSTR = w!("Local\\LumiIsle.SingleInstance");
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

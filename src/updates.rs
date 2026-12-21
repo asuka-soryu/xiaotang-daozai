@@ -10,6 +10,9 @@ const STARTUP_WINDOW: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 3600);
 const RETRY_INTERVAL: Duration = Duration::from_secs(3600);
 const MANUAL_INTERVAL: Duration = Duration::from_secs(30);
+#[cfg(feature = "test-build")]
+pub(crate) const AUTO_UPDATE_AVAILABLE: bool = false;
+#[cfg(not(feature = "test-build"))]
 pub(crate) const AUTO_UPDATE_AVAILABLE: bool = true;
 #[cfg(windows)]
 const INSTALL_PREPARE_TIMEOUT: Duration = Duration::from_secs(60);
