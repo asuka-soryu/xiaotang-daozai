@@ -601,16 +601,18 @@ pub fn hide_for_fullscreen(enabled:bool,fullscreen:Option<Bounds>,island:Option<
     enabled && fullscreen.is_some() && fullscreen==island
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fullscreen {
     pub monitor: Bounds,
     pub game: bool,
+    pub image_path: Option<std::sync::Arc<str>>,
 }
 
 impl Fullscreen {
-    pub fn hides_island(self, settings: &crate::model::Settings, island: Option<Bounds>, dragging: bool) -> bool {
+    pub fn hides_island(&self, settings: &crate::model::Settings, island: Option<Bounds>, dragging: bool) -> bool {
         let enabled = (settings.hide_fullscreen && !dragging) || (settings.fullscreen_game_guard && self.game);
         hide_for_fullscreen(enabled, Some(self.monitor), island)
+            && !self.image_path.as_deref().is_some_and(|path| crate::avoidance::contains_app(&settings.fullscreen_exceptions, path))
     }
 }
 
@@ -625,12 +627,28 @@ mod fullscreen_tests {
             for guard in [false, true] {
                 let settings = crate::model::Settings { hide_fullscreen: hide, fullscreen_game_guard: guard, ..Default::default() };
                 for game in [false, true] {
-                    let activity = Fullscreen { monitor, game };
+                    let activity = Fullscreen { monitor, game, image_path: None };
                     assert_eq!(activity.hides_island(&settings, Some(monitor), false), hide || guard && game);
                     assert_eq!(activity.hides_island(&settings, Some(monitor), true), guard && game);
                     assert!(!activity.hides_island(&settings, Some(other), false));
                 }
             }
+        }
+    }
+    #[test]
+    fn fullscreen_exception_overrides_both_switches_only_for_the_matching_path() {
+        let monitor = Bounds { left: 0, top: 0, right: 1920, bottom: 1080 };
+        let settings = crate::model::Settings {
+            fullscreen_exceptions: vec![(r"D:\Games\Game.exe".into(), "Game".into())],
+            ..Default::default()
+        };
+        for game in [false, true] {
+            let mut activity = Fullscreen { monitor, game, image_path: Some("d:/games/GAME.exe".into()) };
+            assert!(!activity.hides_island(&settings, Some(monitor), false));
+            activity.image_path = Some(r"C:\Other\Game.exe".into());
+            assert!(activity.hides_island(&settings, Some(monitor), false));
+            activity.image_path = None;
+            assert!(activity.hides_island(&settings, Some(monitor), false));
         }
     }
     #[test]

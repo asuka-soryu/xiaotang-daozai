@@ -1894,7 +1894,7 @@ impl H {
             ..Default::default()
         };
         let monitor = crate::display_layout::Bounds { left: 0, top: 0, right: 1920, bottom: 1080 };
-        let activity = crate::display_layout::Fullscreen { monitor, game: self.fullscreen_game };
+        let activity = crate::display_layout::Fullscreen { monitor, game: self.fullscreen_game, image_path: None };
         let env = Env {
             t: self.t,
             interaction_interval: std::time::Duration::from_secs_f64(1.0 / hz),
@@ -3432,12 +3432,18 @@ fn fullscreen_preferences_round_trip_independently() {
         let mut settings = crate::model::Settings::load();
         assert_eq!(settings.hide_fullscreen, hide);
         assert!(settings.fullscreen_game_guard);
+        assert!(settings.fullscreen_exceptions.is_empty());
+        settings.fullscreen_exceptions = vec![(r"D:\Apps\Player.exe".into(), "播放器".into())];
         for guard in [false, true] {
             settings.fullscreen_game_guard = guard;
             settings.save();
             let saved = crate::model::Settings::load();
             assert_eq!((saved.hide_fullscreen, saved.fullscreen_game_guard), (hide, guard));
+            assert_eq!(saved.fullscreen_exceptions, settings.fullscreen_exceptions);
         }
+        settings.fullscreen_exceptions.clear();
+        settings.save();
+        assert!(crate::model::Settings::load().fullscreen_exceptions.is_empty());
     }
 }
 
@@ -10019,6 +10025,7 @@ fn avoidance_picker_add_remove_and_save() {
             egui::CentralPanel::default().show(ctx,|ui|{
                 ui.heading("常规");
                 h.app.avoidance.settings(ui,&mut h.app.settings);
+                h.app.avoidance.fullscreen_settings(ui,&mut h.app.settings.fullscreen_exceptions);
             });
             h.app.avoidance.dialog(ctx,&mut h.app.settings);
         })
@@ -10079,6 +10086,29 @@ fn avoidance_picker_add_remove_and_save() {
     assert!(!h.app.avoidance.open);
     assert_eq!(h.app.settings.avoid_apps.iter().map(|(p,_)|p.as_str()).collect::<Vec<_>>(),["D:/one.exe","D:/two.exe","D:/three.exe"]);
     h.app.settings.save();assert_eq!(crate::model::Settings::load().avoid_apps,h.app.settings.avoid_apps);
+
+    let avoid_apps = h.app.settings.avoid_apps.clone();
+    h.app.avoidance.open_fullscreen_for_test();
+    draw(&mut h,vec![]);
+    let out = draw(&mut h,vec![]);
+    point(&out,"添加全屏例外");
+    assert!(!out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="全部添加")));
+    click(&mut h,point(&out,"夸克浏览器"));
+    let out = draw(&mut h,vec![]);
+    click(&mut h,point(&out,"添加"));
+    assert!(!h.app.avoidance.open);
+    assert_eq!(h.app.settings.fullscreen_exceptions, [(r"D:\Quark\quark.exe".into(), "夸克浏览器".into())]);
+    assert_eq!(h.app.settings.avoid_apps, avoid_apps);
+
+    let out = draw(&mut h,vec![]);
+    let browser = point(&out,"夸克浏览器");
+    let remove = out.shapes.iter().filter_map(|s|match &s.shape {
+        egui::Shape::Text(t) if t.galley.text()=="×" => Some(t.visual_bounding_rect().center()),
+        _ => None,
+    }).min_by(|a,b|(a.y-browser.y).abs().total_cmp(&(b.y-browser.y).abs())).unwrap();
+    click(&mut h,remove);
+    assert!(h.app.settings.fullscreen_exceptions.is_empty());
+    assert_eq!(h.app.settings.avoid_apps, avoid_apps);
 }
 
 #[test]
