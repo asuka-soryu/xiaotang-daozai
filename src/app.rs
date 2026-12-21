@@ -954,6 +954,7 @@ pub struct App {
     pub(crate) hold_slot: f32,
     hover_since: Option<f64>,
     pub(crate) weather_hover_rect: Option<(model::Dock, Rect)>,
+    weather_reopen_rect: Option<(model::Dock, Rect)>,
     leave_since: Option<f64>,
     /// 本次展开前的悬停范围，以画布中心为原点。
     hover_open_area: Option<Rect>,
@@ -1253,6 +1254,7 @@ impl App {
             open: false,
             hover_since: None,
             weather_hover_rect: None,
+            weather_reopen_rect: None,
             leave_since: None,
             hover_open_area: None,
             hover_lock: false,
@@ -3148,13 +3150,23 @@ impl App {
         }
         let hover_wants_open = (page_hover || popover_hovered || self.open && opening_area_hovered) && !self.hover_lock
             && (self.compact_notices() || self.notice.is_none() || self.open);
-        // Use the last drawn button, including its layout, scale and clipping.
-        let weather_hovered = self.weather_hover_rect.take().zip(env.cursor)
-            .is_some_and(|((edge, rect), cursor)| edge == dock && rect.contains(cursor))
-            && !self.open && can_keep_hover && !editing && !self.drag_hot && !plugin_drop_hovered
+        let weather_rect = self.weather_hover_rect.take();
+        let over_weather = |rect: Option<(model::Dock, Rect)>| rect.zip(env.cursor)
+            .is_some_and(|((edge, rect), cursor)| edge == dock && rect.contains(cursor));
+        let can_hover_weather = !self.open && can_keep_hover && !editing && !self.drag_hot && !plugin_drop_hovered
             && !island_prompt_pending && !plugin_notice_detail && self.weather_pill().is_some();
-        let weather_clicking = weather_hovered
-            && ctx.input(|i|i.pointer.any_down() || i.pointer.any_released());
+        if !can_keep_hover || self.dragging_position() {
+            self.weather_reopen_rect = None;
+        } else if weather_rect.is_some() || !self.open && p_prev <= 0.0 {
+            self.weather_reopen_rect = weather_rect;
+        }
+        let pointer_clicking = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
+        let weather_hovered = can_hover_weather && over_weather(weather_rect);
+        let weather_clicking = weather_hovered && pointer_clicking;
+        // During collapse the badge is not interactive yet, but returning to its
+        // last position should still select Weather instead of the current page.
+        let weather_reentering = can_hover_weather && !pointer_clicking && weather_rect.is_none()
+            && p_prev > 0.0 && over_weather(self.weather_reopen_rect);
         let hover_wants_open = hover_wants_open && !weather_clicking;
         let want = plugin_notice_detail || self.hold_open || self.hotkey_waiting_for_mouse || hover_wants_open || self.open && on_notice || (self.open && self.t<self.forced_open_until) || self.drag_hot || plugin_drop_hovered || volume_dragging || time_dragging || (self.is_editing() && self.open);
         #[cfg(feature="sdk-js")]
@@ -3167,7 +3179,7 @@ impl App {
             want || self.open && (self.plugin_keyboard.is_some() || self.plugins.island_prompt_pending())
         };
         let want = want && !hotkey_closed;
-        self.morph(want, hotkey_closed, weather_hovered && hover_wants_open, env.t, dt);
+        self.morph(want, hotkey_closed, (weather_hovered || weather_reentering) && hover_wants_open, env.t, dt);
         #[cfg(feature="sdk-js")]
         if !self.open || env.screen_locked || env.fullscreen_hidden {
             if let Some(saved) = self.pinned_return_page.take() {
