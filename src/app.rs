@@ -953,6 +953,7 @@ pub struct App {
     /// 顶栏为图钉让位的动画进度。
     pub(crate) hold_slot: f32,
     hover_since: Option<f64>,
+    pub(crate) weather_hover_rect: Option<(model::Dock, Rect)>,
     leave_since: Option<f64>,
     /// 本次展开前的悬停范围，以画布中心为原点。
     hover_open_area: Option<Rect>,
@@ -1251,6 +1252,7 @@ impl App {
             page_height: Spring::new(PH, OPEN_H.0, OPEN_H.1),
             open: false,
             hover_since: None,
+            weather_hover_rect: None,
             leave_since: None,
             hover_open_area: None,
             hover_lock: false,
@@ -3146,6 +3148,14 @@ impl App {
         }
         let hover_wants_open = (page_hover || popover_hovered || self.open && opening_area_hovered) && !self.hover_lock
             && (self.compact_notices() || self.notice.is_none() || self.open);
+        // Use the last drawn button, including its layout, scale and clipping.
+        let weather_hovered = self.weather_hover_rect.take().zip(env.cursor)
+            .is_some_and(|((edge, rect), cursor)| edge == dock && rect.contains(cursor))
+            && !self.open && can_keep_hover && !editing && !self.drag_hot && !plugin_drop_hovered
+            && !island_prompt_pending && !plugin_notice_detail && self.weather_pill().is_some();
+        let weather_clicking = weather_hovered
+            && ctx.input(|i|i.pointer.any_down() || i.pointer.any_released());
+        let hover_wants_open = hover_wants_open && !weather_clicking;
         let want = plugin_notice_detail || self.hold_open || self.hotkey_waiting_for_mouse || hover_wants_open || self.open && on_notice || (self.open && self.t<self.forced_open_until) || self.drag_hot || plugin_drop_hovered || volume_dragging || time_dragging || (self.is_editing() && self.open);
         #[cfg(feature="sdk-js")]
         let want = {
@@ -3157,7 +3167,7 @@ impl App {
             want || self.open && (self.plugin_keyboard.is_some() || self.plugins.island_prompt_pending())
         };
         let want = want && !hotkey_closed;
-        self.morph(want, hotkey_closed, env.t, dt);
+        self.morph(want, hotkey_closed, weather_hovered && hover_wants_open, env.t, dt);
         #[cfg(feature="sdk-js")]
         if !self.open || env.screen_locked || env.fullscreen_hidden {
             if let Some(saved) = self.pinned_return_page.take() {
@@ -4373,7 +4383,7 @@ impl App {
     }
 
     /// 悬停状态机：意图缓冲 → 弹簧展开 → 离开延迟 → 临界阻尼收起；全程可打断。
-    fn morph(&mut self, want: bool, close_now: bool, t: f64, dt: f32) {
+    fn morph(&mut self, want: bool, close_now: bool, preview_weather: bool, t: f64, dt: f32) {
         let (bw, bh) = self.base_size();
         if self.fullscreen_hidden || self.dragging_position() {
             // 全屏期间清掉悬停意图，鼠标离开原区域后才重新接受悬停。
@@ -4397,6 +4407,13 @@ impl App {
             let intent = self.settings.expand_speed.hover_delay(self.effective_minimal());
             let intent = if self.settings.floating { 0.0 } else { intent };
             if !self.open && (self.drag_hot || t - since >= intent) {
+                if preview_weather {
+                    self.weather.solar_open = false;
+                    self.go(WEATHER_PAGE, 1.0);
+                    self.page_from = self.page;
+                    self.page_t0 = self.t - PAGE_TURN_DURATION as f64;
+                    self.forced_open_until = 0.0;
+                }
                 self.expand_page();
                 if self.drag_hot {
                     // 拖入不等缓冲，直接给一点初速度，30 ms 内就能看到形变
