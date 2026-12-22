@@ -3200,8 +3200,20 @@ impl App {
             want || self.open && (self.plugin_keyboard.is_some() || self.plugins.island_prompt_pending())
         };
         let want = want && !hotkey_closed;
+        // A floating bar must not open the current page before the pointer can reach a plugin pin.
+        #[cfg(feature = "sdk-js")]
+        let floating_plugin_hover = self.settings.floating && !self.open && hover_wants_open
+            && self.resident_reopen_entries.iter().any(|entry| entry.dock == dock
+                && matches!(&entry.destination, ResidentDestination::Plugin { .. })
+                && self.resident_destination_page(&entry.destination).is_some());
+        #[cfg(not(feature = "sdk-js"))]
+        let floating_plugin_hover = false;
+        let hover_delay = self.settings.expand_speed.hover_delay(self.effective_minimal());
+        let hover_delay = if !self.settings.floating { hover_delay }
+            else if floating_plugin_hover { hover_delay.max(0.20) }
+            else { 0.0 };
         let resident_rect = resident_entry.as_ref().map(|entry| entry.rect);
-        self.morph(want, hotkey_closed, resident_entry.filter(|_| hover_wants_open).map(|entry| entry.destination), env.t, dt);
+        self.morph(want, hotkey_closed, resident_entry.filter(|_| hover_wants_open).map(|entry| entry.destination), hover_delay, env.t, dt);
         #[cfg(feature="sdk-js")]
         if !self.open || env.screen_locked || env.fullscreen_hidden {
             if let Some(saved) = self.pinned_return_page.take() {
@@ -4485,7 +4497,7 @@ impl App {
     }
 
     /// 悬停状态机：意图缓冲 → 弹簧展开 → 离开延迟 → 临界阻尼收起；全程可打断。
-    fn morph(&mut self, want: bool, close_now: bool, destination: Option<ResidentDestination>, t: f64, dt: f32) {
+    fn morph(&mut self, want: bool, close_now: bool, destination: Option<ResidentDestination>, hover_delay: f64, t: f64, dt: f32) {
         let (bw, bh) = self.base_size();
         if self.fullscreen_hidden || self.dragging_position() {
             // 全屏期间清掉悬停意图，鼠标离开原区域后才重新接受悬停。
@@ -4506,9 +4518,7 @@ impl App {
         } else if want {
             self.leave_since = None;
             let since = *self.hover_since.get_or_insert(t);
-            let intent = self.settings.expand_speed.hover_delay(self.effective_minimal());
-            let intent = if self.settings.floating { 0.0 } else { intent };
-            if !self.open && (self.drag_hot || t - since >= intent) {
+            if !self.open && (self.drag_hot || t - since >= hover_delay) {
                 if let Some(destination) = destination { self.preview_resident(destination); }
                 self.expand_page();
                 if self.drag_hot {
