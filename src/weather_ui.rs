@@ -921,9 +921,7 @@ impl App {
     }
 
     fn weather_resident_input(&mut self, c: &Card, response: egui::Response, tip: String) {
-        if !self.open && c.live && response.rect.is_positive() {
-            self.weather_hover_rect = Some((self.dock(), response.rect));
-        }
+        self.register_resident_hover(c, response.rect, crate::app::ResidentDestination::Page(WEATHER_PAGE));
         if crate::quota_ui::bar_tooltip(response, tip).clicked() {
             self.weather.solar_open = false;
             self.show_page(WEATHER_PAGE);

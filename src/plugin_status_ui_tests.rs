@@ -71,7 +71,7 @@ fn text_y(h: &H, label: &str) -> f32 {
 }
 
 #[test]
-fn pinned_entry_click_temporarily_opens_its_view_on_every_dock() {
+fn pinned_entry_hover_and_click_temporarily_open_its_view_on_every_dock() {
     use crate::{app::{MUSIC_PAGE, PERFORMANCE_PAGE}, model::Dock, performance::{BarStyle, Metric}, sdk_spike::local::LocalPlugins};
     let _guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let mut h = H::new();
@@ -118,15 +118,18 @@ function refresh({pinnedEntry}) {
         let entry = h.app.pinned_entry_rects[0].1;
         let point = if dock.is_side() { entry.center_bottom()-Vec2::Y*2.0 }
                     else { entry.right_center()-Vec2::X*2.0 };
-        for _ in 0..40 {frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);}
-        assert!(!h.app.open && h.app.page == MUSIC_PAGE, "{dock:?} 悬停胶囊时保留音乐页");
-        for manually_switch in [false, true] {
-            for pressed in [true,false] {
-                frame(&mut h, Some(point), vec![egui::Event::PointerButton {
-                    pos:point, button:egui::PointerButton::Primary, pressed, modifiers:egui::Modifiers::NONE
-                }]);
+        for (hover, manually_switch) in [(true, false), (false, false), (true, true)] {
+            frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);
+            if hover {
+                for _ in 0..40 {frame(&mut h, Some(point), vec![]);}
+            } else {
+                for pressed in [true,false] {
+                    frame(&mut h, Some(point), vec![egui::Event::PointerButton {
+                        pos:point, button:egui::PointerButton::Primary, pressed, modifiers:egui::Modifiers::NONE
+                    }]);
+                }
             }
-            assert!(h.app.open && h.app.is_plugin_status_page(), "{dock:?} 点击应打开插件");
+            assert!(h.app.open && h.app.is_plugin_status_page(), "{dock:?}: hover={hover} should open the plugin");
             for _ in 0..70 {frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);}
             assert!(h.app.open, "{dock:?} 鼠标仍停在原胶囊时应能继续浏览");
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -146,7 +149,6 @@ function refresh({pinnedEntry}) {
             } else { MUSIC_PAGE };
             for _ in 0..90 {frame(&mut h, None, vec![egui::Event::PointerGone]);}
             assert!(!h.app.open && h.app.page == expected, "{dock:?} 收起后应回到用户选择的页面");
-            frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);
         }
         let other = if dock.is_side() {hit.center_top()+Vec2::Y*2.0}
                     else {hit.left_center()+Vec2::X*2.0};
@@ -155,6 +157,53 @@ function refresh({pinnedEntry}) {
         assert!(h.app.open, "{dock:?} 岛体其他区域仍应悬停展开");
         for _ in 0..90 {frame(&mut h, None, vec![egui::Event::PointerGone]);}
     }
+}
+
+#[test]
+fn floating_pinned_canvas_hover_opens_page_after_pointer_crosses_the_bar() {
+    use crate::app::{ResidentDestination, MUSIC_PAGE};
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.floating = true;
+    h.app.settings.pet = false;
+    let id = "test.pinned-canvas-page";
+    let profile = crate::model::config_dir();
+    let package = profile.join(id);
+    fs::create_dir_all(&package).unwrap();
+    let manifest = package.join("plugin.json");
+    fs::write(&manifest, json!({
+        "id":id, "name":"Monitor", "author":"Test", "version":"1.0.0", "api":1,
+        "runtime":"js", "entry":"main.js", "cover":"cover.png", "owner":"status",
+        "capabilities":["status.page","status.canvas","island.pinned"],
+        "dataVersion":1, "permissions":{}, "settings":[]
+    }).to_string()).unwrap();
+    fs::write(package.join("cover.png"), include_bytes!("../spike/examples/payday/cover.png")).unwrap();
+    fs::write(package.join("main.js"), r##"
+function refresh() {
+    return {status:{state:"idle",label:"Monitor"},
+        pinned:{canvas:{width:58,nodes:[{circle:[10,10,6],fill:"#57E5AE"}]}}};
+}"##).unwrap();
+    h.app.plugins.install(&manifest).unwrap();
+    h.app.plugins.enable(id, true).unwrap();
+    let records = profile.join("local-plugins");
+    fs::write(records.join("island-pinned.json"), json!([id]).to_string()).unwrap();
+    h.app.plugins = crate::sdk_spike::local::LocalPlugins::open(records);
+    h.app.go(MUSIC_PAGE, 1.0);
+    let destination = ResidentDestination::Plugin { id: id.into(), view: None };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.app.resident_hover_rect(&destination).is_none() {
+        h.frame(vec![]);
+        assert!(Instant::now() < deadline, "monitor capsule did not appear");
+        std::thread::yield_now();
+    }
+    for _ in 0..45 { h.frame(vec![]); }
+    let target = h.app.resident_hover_rect(&destination).unwrap().center();
+    let approach = h.hit.left_center() + Vec2::X * 12.0;
+    assert!(!h.app.resident_hover_rect(&destination).unwrap().contains(approach));
+    h.cursor = Some(approach);
+    h.frame(vec![egui::Event::PointerMoved(approach)]);
+    h.hover(target, 0.6);
+    assert!(h.app.open && h.app.is_plugin_status_page(), "the first point on the bar must not steal the preview");
 }
 
 fn render_settings(h: &mut H, size: egui::Vec2, events: Vec<egui::Event>) -> egui::FullOutput {
