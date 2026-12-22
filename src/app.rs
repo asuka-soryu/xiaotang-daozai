@@ -47,6 +47,22 @@ pub const PERFORMANCE_PAGE: usize = 9;
 pub const BLUETOOTH_PAGE: usize = 10;
 pub const TIME_ISLAND_PAGE: usize = 11;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ResidentDestination {
+    Page(usize),
+    Quota(String),
+    Wireless(String),
+    #[cfg(feature = "sdk-js")]
+    Plugin { id: String, view: Option<(String, Option<String>)> },
+}
+
+#[derive(Clone)]
+struct ResidentHoverEntry {
+    dock: model::Dock,
+    rect: Rect,
+    destination: ResidentDestination,
+}
+
 pub(crate) fn test_scenes_enabled()->bool {
     cfg!(test) || option_env!("DAOZAI_TEST_BUILD")==Some("1")
 }
@@ -953,8 +969,8 @@ pub struct App {
     /// 顶栏为图钉让位的动画进度。
     pub(crate) hold_slot: f32,
     hover_since: Option<f64>,
-    pub(crate) weather_hover_rect: Option<(model::Dock, Rect)>,
-    weather_reopen_rect: Option<(model::Dock, Rect)>,
+    resident_hover_entries: Vec<ResidentHoverEntry>,
+    resident_reopen_entries: Vec<ResidentHoverEntry>,
     leave_since: Option<f64>,
     /// 本次展开前的悬停范围，以画布中心为原点。
     hover_open_area: Option<Rect>,
@@ -1253,8 +1269,8 @@ impl App {
             page_height: Spring::new(PH, OPEN_H.0, OPEN_H.1),
             open: false,
             hover_since: None,
-            weather_hover_rect: None,
-            weather_reopen_rect: None,
+            resident_hover_entries: Vec::new(),
+            resident_reopen_entries: Vec::new(),
             leave_since: None,
             hover_open_area: None,
             hover_lock: false,
@@ -3121,8 +3137,10 @@ impl App {
             self.hover_lock = true;
         }
         #[cfg(feature="sdk-js")]
-        let page_hover = page_hover && (self.open || self.pinned_displays.is_empty()
-            || !env.cursor.is_some_and(|point|self.pinned_entry_rects.iter().any(|(edge,rect)|*edge==dock && rect.contains(point))));
+        let pinned_click_only = !self.open && !self.pinned_displays.is_empty()
+            && env.cursor.is_some_and(|point|self.pinned_entry_rects.iter().any(|(edge,rect)|*edge==dock && rect.contains(point)));
+        #[cfg(not(feature="sdk-js"))]
+        let pinned_click_only = false;
         if self.floating_drag.is_some() {
             self.update_floating(&ctx,env);
         }
@@ -3148,26 +3166,29 @@ impl App {
                 self.expand_page();
             }
         }
-        let hover_wants_open = (page_hover || popover_hovered || self.open && opening_area_hovered) && !self.hover_lock
-            && (self.compact_notices() || self.notice.is_none() || self.open);
-        let weather_rect = self.weather_hover_rect.take();
-        let over_weather = |rect: Option<(model::Dock, Rect)>| rect.zip(env.cursor)
-            .is_some_and(|((edge, rect), cursor)| edge == dock && rect.contains(cursor));
-        let can_hover_weather = !self.open && can_keep_hover && !editing && !self.drag_hot && !plugin_drop_hovered
-            && !island_prompt_pending && !plugin_notice_detail && self.weather_pill().is_some();
+        let hover_allowed = !self.hover_lock && (self.compact_notices() || self.notice.is_none() || self.open);
+        let live_entries = !self.resident_hover_entries.is_empty();
         if !can_keep_hover || self.dragging_position() {
-            self.weather_reopen_rect = None;
-        } else if weather_rect.is_some() || !self.open && p_prev <= 0.0 {
-            self.weather_reopen_rect = weather_rect;
+            self.resident_hover_entries.clear();
+            self.resident_reopen_entries.clear();
+        } else if live_entries || !self.open && p_prev <= 0.0 {
+            std::mem::swap(&mut self.resident_hover_entries, &mut self.resident_reopen_entries);
+            self.resident_hover_entries.clear();
         }
         let pointer_clicking = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
-        let weather_hovered = can_hover_weather && over_weather(weather_rect);
-        let weather_clicking = weather_hovered && pointer_clicking;
-        // During collapse the badge is not interactive yet, but returning to its
-        // last position should still select Weather instead of the current page.
-        let weather_reentering = can_hover_weather && !pointer_clicking && weather_rect.is_none()
-            && p_prev > 0.0 && over_weather(self.weather_reopen_rect);
-        let hover_wants_open = hover_wants_open && !weather_clicking;
+        // A closing island has no live resident controls until its bar fades back in.
+        let resident_entry = if !self.open && can_keep_hover && !self.effective_minimal()
+            && !editing && !self.drag_hot && !plugin_drop_hovered && !island_prompt_pending
+            && !plugin_notice_detail && (live_entries || p_prev > 0.0 && !pointer_clicking)
+        {
+            env.cursor.and_then(|point| self.resident_reopen_entries.iter().rev()
+                .find(|entry| entry.dock == dock && entry.rect.contains(point)
+                    && self.resident_destination_page(&entry.destination).is_some())
+                .cloned())
+        } else { None };
+        let hover_wants_open = hover_allowed && if resident_entry.is_some() { !pointer_clicking } else {
+            !pinned_click_only && (page_hover || popover_hovered || self.open && opening_area_hovered)
+        };
         let want = plugin_notice_detail || self.hold_open || self.hotkey_waiting_for_mouse || hover_wants_open || self.open && on_notice || (self.open && self.t<self.forced_open_until) || self.drag_hot || plugin_drop_hovered || volume_dragging || time_dragging || (self.is_editing() && self.open);
         #[cfg(feature="sdk-js")]
         let want = {
@@ -3179,7 +3200,8 @@ impl App {
             want || self.open && (self.plugin_keyboard.is_some() || self.plugins.island_prompt_pending())
         };
         let want = want && !hotkey_closed;
-        self.morph(want, hotkey_closed, (weather_hovered || weather_reentering) && hover_wants_open, env.t, dt);
+        let resident_rect = resident_entry.as_ref().map(|entry| entry.rect);
+        self.morph(want, hotkey_closed, resident_entry.filter(|_| hover_wants_open).map(|entry| entry.destination), env.t, dt);
         #[cfg(feature="sdk-js")]
         if !self.open || env.screen_locked || env.fullscreen_hidden {
             if let Some(saved) = self.pinned_return_page.take() {
@@ -3194,7 +3216,8 @@ impl App {
         }
         // 长条收窄后仍认原来的悬停位置，实际点击和滚轮继续按展开面板命中。
         if can_keep_hover && !was_open && self.open && hover_wants_open && !self.drag_hot {
-            self.hover_open_area = Some(hit.translate(-win.center().to_vec2()));
+            let opening_hit = resident_rect.map_or(hit, |rect| hit.union(rect));
+            self.hover_open_area = Some(opening_hit.translate(-win.center().to_vec2()));
         }
         let staying_open = self.open && want;
         if !self.drag_departing || staying_open {
@@ -3391,6 +3414,7 @@ impl App {
                 if self.module_on(MAIL_PAGE) {
                     let button=c.hit(6.0,0.0,28.0,30.0,"bell-mail");
                     top_bar_notice=Some(button.interact_rect);
+                    self.register_resident_hover(&c, button.rect, ResidentDestination::Page(MAIL_PAGE));
                     if button.clicked(){self.show_page(MAIL_PAGE);}
                 }
             }
@@ -3430,7 +3454,7 @@ impl App {
         let previous_scroll=self.content_scroll.take();
         self.todo_input_rect = None;
         #[cfg(feature="sdk-js")]
-        if !was_open && self.open && self.pinned_return_page.is_some() {
+        if !was_open && self.open && self.pinned_return_page.is_some() && self.hover_open_area.is_none() {
             self.hover_open_area = Some(hit.translate(-win.center().to_vec2()));
         }
         let mut page_transition=false;
@@ -4394,8 +4418,74 @@ impl App {
         self.h.tune(OPEN_H.0 * rate * rate, OPEN_H.1);
     }
 
+    pub(crate) fn register_resident_hover(&mut self, card: &Card, rect: Rect, destination: ResidentDestination) {
+        let rect = rect.intersect(card.painter.clip_rect());
+        if !self.open && card.live && rect.is_positive() {
+            self.resident_hover_entries.push(ResidentHoverEntry { dock: self.dock(), rect, destination });
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn resident_hover_rect(&self, destination: &ResidentDestination) -> Option<Rect> {
+        self.resident_hover_entries.iter().find(|entry| &entry.destination == destination).map(|entry| entry.rect)
+    }
+
+    fn resident_destination_page(&self, destination: &ResidentDestination) -> Option<usize> {
+        let page = match destination {
+            ResidentDestination::Page(WEATHER_PAGE) if self.weather_pill().is_none() => return None,
+            ResidentDestination::Page(PERFORMANCE_PAGE) if !self.performance_on_bar() => return None,
+            ResidentDestination::Page(MUSIC_PAGE) if !self.media.is_music() => return None,
+            ResidentDestination::Page(FOCUS_PAGE) if !self.pomo.running => return None,
+            ResidentDestination::Page(MAIL_PAGE) if self.notification_bell().is_none() => return None,
+            ResidentDestination::Page(TIME_ISLAND_PAGE) if !self.settings.show_clock => return None,
+            ResidentDestination::Page(CALENDAR_PAGE) if self.settings.resident_date == model::ResidentDate::Off => return None,
+            ResidentDestination::Page(page) => *page,
+            ResidentDestination::Quota(id) => {
+                if !self.quota_bar_indices().into_iter()
+                    .any(|index| self.quota.config.accounts[index].id == *id) { return None; }
+                QUOTA_PAGE
+            }
+            ResidentDestination::Wireless(id) => {
+                if !self.wireless_resident().iter().any(|device| device.id == *id) { return None; }
+                BLUETOOTH_PAGE
+            }
+            #[cfg(feature = "sdk-js")]
+            ResidentDestination::Plugin { id, view } => {
+                if self.plugins.is_pinned_component(id)
+                    || !self.pinned_displays.iter().any(|display| display.plugin == *id
+                        && display.permits_hover(self.side(), view.as_ref())) { return None; }
+                PAGE_NAMES.len() + self.status_pages.iter().position(|(source, _)| source == id)?
+            }
+        };
+        self.module_on(page).then_some(page)
+    }
+
+    fn preview_resident(&mut self, destination: ResidentDestination) {
+        let Some(page) = self.resident_destination_page(&destination) else { return; };
+        #[cfg(feature = "sdk-js")]
+        if let ResidentDestination::Plugin { id, view: Some((view, item)) } = &destination {
+            if !self.plugins.open_pinned_entry(id, view, item.as_deref()) { return; }
+            self.pinned_return_page.get_or_insert(self.page);
+            self.turn_to_page(page, 1.0);
+        } else {
+            self.go(page, 1.0);
+        }
+        #[cfg(not(feature = "sdk-js"))]
+        self.go(page, 1.0);
+        match destination {
+            ResidentDestination::Page(WEATHER_PAGE) => self.weather.solar_open = false,
+            ResidentDestination::Page(PERFORMANCE_PAGE) => self.performance.view = None,
+            ResidentDestination::Quota(id) => self.select_resident_quota(id),
+            ResidentDestination::Wireless(id) => self.wireless_focus = Some(id),
+            _ => {}
+        }
+        self.page_from = self.page;
+        self.page_t0 = self.t - PAGE_TURN_DURATION as f64;
+        self.forced_open_until = 0.0;
+    }
+
     /// 悬停状态机：意图缓冲 → 弹簧展开 → 离开延迟 → 临界阻尼收起；全程可打断。
-    fn morph(&mut self, want: bool, close_now: bool, preview_weather: bool, t: f64, dt: f32) {
+    fn morph(&mut self, want: bool, close_now: bool, destination: Option<ResidentDestination>, t: f64, dt: f32) {
         let (bw, bh) = self.base_size();
         if self.fullscreen_hidden || self.dragging_position() {
             // 全屏期间清掉悬停意图，鼠标离开原区域后才重新接受悬停。
@@ -4419,13 +4509,7 @@ impl App {
             let intent = self.settings.expand_speed.hover_delay(self.effective_minimal());
             let intent = if self.settings.floating { 0.0 } else { intent };
             if !self.open && (self.drag_hot || t - since >= intent) {
-                if preview_weather {
-                    self.weather.solar_open = false;
-                    self.go(WEATHER_PAGE, 1.0);
-                    self.page_from = self.page;
-                    self.page_t0 = self.t - PAGE_TURN_DURATION as f64;
-                    self.forced_open_until = 0.0;
-                }
+                if let Some(destination) = destination { self.preview_resident(destination); }
                 self.expand_page();
                 if self.drag_hot {
                     // 拖入不等缓冲，直接给一点初速度，30 ms 内就能看到形变
@@ -4542,9 +4626,16 @@ impl App {
             let styled=false;
             if !styled {c.painter.galley(position,galley,ink);}
             paint::playback_bars(&c,left+content_width-21.0,center_y,self.t,self.media.playing,theme::WHITE);
+            if lyric_alpha >= 0.8 {
+                self.register_resident_hover(&c, c.rect(left, 0.0, content_width, BAR_H), ResidentDestination::Page(MUSIC_PAGE));
+            }
             if self.pomo.running {
                 let alpha=smoothstep(0.88,1.0,(width-content_width)/self.lyric_focus_space());
-                crate::focus_bar::draw(&c.faded(alpha),left+width-14.0-crate::focus_bar::LYRIC_WIDTH/2.0,center_y,self.t,&self.pomo,self.phase_secs(self.pomo.phase),true);
+                let x = left + width - 14.0 - crate::focus_bar::LYRIC_WIDTH / 2.0;
+                crate::focus_bar::draw(&c.faded(alpha),x,center_y,self.t,&self.pomo,self.phase_secs(self.pomo.phase),true);
+                if lyric_alpha * alpha >= 0.8 {
+                    self.register_resident_hover(&c, c.rect(x - crate::focus_bar::LYRIC_WIDTH / 2.0, 0.0, crate::focus_bar::LYRIC_WIDTH, BAR_H), ResidentDestination::Page(FOCUS_PAGE));
+                }
             }
         }
         if lyric_alpha>=0.997 {return;}
@@ -4594,6 +4685,10 @@ impl App {
         let a_head = smoothstep(0.35, 0.75, m);
         if self.settings.show_clock && a_pill > 0.0 {
             paint::clock(&base.faded(a_pill),cpos.0,cpos.1,&clock,size::PILL_CLOCK);
+            if a_pill * (1.0 - lyric_alpha) >= 0.8 && p <= 0.08 {
+                let width = paint::clock_width(base, &clock, size::PILL_CLOCK);
+                self.register_resident_hover(base, base.rect(cpos.0, 1.0, width, 28.0), ResidentDestination::Page(TIME_ISLAND_PAGE));
+            }
         }
         if a_head > 0.0 {
             paint::clock(&base.faded(a_head),cpos.0,cpos.1-0.5,&clock,size::CLOCK*fit);
@@ -4653,18 +4748,34 @@ impl App {
         let date_alpha=compact_alpha*clock_clearance;
         if date_alpha>0.004 {
             if let Some(day)=resident_day {
-                day.draw_after_clock(&base.faded(date_alpha),pcx,self.settings.show_clock.then_some(clock.as_str()));
+                let clock = self.settings.show_clock.then_some(clock.as_str());
+                day.draw_after_clock(&base.faded(date_alpha),pcx,clock);
+                if date_alpha * (1.0 - lyric_alpha) >= 0.8 {
+                    let width = day.group_width(ctx, None);
+                    let x = pcx + day.group_width(ctx, clock) - width;
+                    self.register_resident_hover(base, base.rect(x, 1.0, width, 28.0), ResidentDestination::Page(CALENDAR_PAGE));
+                }
             }
         }
         if !self.compact_notices()&&p<0.1 {
             if let (Some(at),Some(x))=(self.notification_bell(),layout.x[bar::BELL]){
                 let x=local_cx+x;paint::bell(&base.scaled(x,14.0,1.2),x,14.0,theme::WHITE,paint::bell_swing(self.t-at));
                 base.circle(x+4.0,9.5,2.0,Color32::from_rgb(255,72,72));
-                if self.module_on(MAIL_PAGE)&&base.hit(x-14.0,3.0,28.0,25.0,"bell-mail").clicked(){self.show_page(MAIL_PAGE);}
+                if self.module_on(MAIL_PAGE) {
+                    let hit = base.hit(x-14.0,3.0,28.0,25.0,"bell-mail");
+                    self.register_resident_hover(base, hit.rect, ResidentDestination::Page(MAIL_PAGE));
+                    if hit.clicked() { self.show_page(MAIL_PAGE); }
+                }
             }
         }
         if compact_alpha>0.004 {
             let c=base.faded(compact_alpha);let c=if compact_alpha<0.8{c.ghost()}else{c};
+            for (slot, page) in [(bar::MUSIC, MUSIC_PAGE), (bar::FOCUS, FOCUS_PAGE)] {
+                if let Some(x) = layout.x[slot] {
+                    let width = layout.widths[slot];
+                    self.register_resident_hover(&c, c.rect(local_cx + x - width / 2.0, 1.0, width, 28.0), ResidentDestination::Page(page));
+                }
+            }
             self.draw_quota_bar(&c,local_cx,&layout);
             if let Some(x)=layout.x[bar::PERFORMANCE] {self.performance_bar(&c,local_cx+x);}
             self.draw_wireless_bar(&c,local_cx,&layout);
@@ -4673,6 +4784,7 @@ impl App {
             {
                 let theme = self.pinned_canvas_theme();
                 let mut clicked = None;
+                let mut hover_entries = Vec::new();
                 for (index, (slot, display)) in layout.pinned_slots().zip(&self.pinned_displays).enumerate() {
                     if let Some(x) = layout.x[slot] {
                         let x = local_cx + x;
@@ -4684,6 +4796,9 @@ impl App {
                         if let Some(rect) = display.entry_rect(&c, x, 15.0, width, false) {
                             self.pinned_entry_rects.push((self.dock(),rect));
                         }
+                        if !self.open {
+                            hover_entries.extend(display.hover_entry(&c, x, 15.0, width, false));
+                        }
                         let (click, repaint_after, animating) =
                             display.draw(&c, x, 15.0, width, false, theme);
                         self.pinned_frame.include(repaint_after, animating);
@@ -4692,6 +4807,7 @@ impl App {
                         }
                     }
                 }
+                for (rect, destination) in hover_entries { self.register_resident_hover(&c, rect, destination); }
                 if let Some((id,primary)) = clicked {
                     self.click_pinned(base.ui.ctx(),&id,primary);
                 }

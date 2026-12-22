@@ -401,6 +401,7 @@ impl App {
             if c.live {
                 let tip=format!("{} · {}",device.name,battery_label(device));
                 let hit=c.hit(left-2.0,2.0,w+4.0,26.0,("wireless-resident",&device.id));
+                self.register_resident_hover(c, hit.rect, crate::app::ResidentDestination::Wireless(device.id.clone()));
                 if crate::quota_ui::bar_tooltip(hit,tip).clicked(){self.wireless_focus=Some(device.id.clone());self.show_page(BLUETOOTH_PAGE);}
             }
             left+=w+8.0;
@@ -415,6 +416,7 @@ impl App {
         ring(c,cx,ring_y,&spec,&device,fx,self.t);
         if value {reading(c,cx,y+14.0,8.5,&device,fx,self.t,false,1.0,true,false);}
         let hit=c.hit(cx-17.0,y-18.0,34.0,37.0,"wireless-side");
+        self.register_resident_hover(c, hit.rect, crate::app::ResidentDestination::Wireless(device.id.clone()));
         let tip=if device.xbox_battery.is_some()||device.reading.as_ref().is_some_and(|reading|reading.source==BatterySource::AirPods) {
             format!("{} · {}",device.name,battery_label(&device))
         } else {

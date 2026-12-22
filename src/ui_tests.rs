@@ -11131,7 +11131,7 @@ fn side_frame(h:&mut H,cursor:Option<Pos2>)->crate::app::FrameOut{
 fn side_frame_events(h:&mut H,cursor:Option<Pos2>,events:Vec<egui::Event>)->crate::app::FrameOut{
     let (w,hgt)=(crate::side_dock::SIDE_W,crate::side_dock::SIDE_H);
     h.t+=1.0/60.0;
-    let env=Env{t:h.t,clock:"09:41:00".into(),today:"2026-11-04".into(),date:"11月4日 周三".into(),cursor,bt:h.bt.clone(),bt_ready:true,battery:Some(76),..Default::default()};
+    let env=Env{t:h.t,clock:"09:41:00".into(),today:"2026-11-04".into(),date:"11月4日 周三".into(),cursor,bt:h.bt.clone(),bt_ready:true,battery:Some(76),media:h.media.clone(),..Default::default()};
     let raw=egui::RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,Vec2::new(w,hgt))),time:Some(h.t),focused:true,
         events,..Default::default()};
     let app=&mut h.app;let mut out=None;
@@ -12341,6 +12341,65 @@ fn weather_hover_opens_forecast_only_after_dwell_and_closes_on_leave() {
 }
 
 #[test]
+fn resident_hover_reopens_each_destination_during_collapse() {
+    use crate::{app::{ResidentDestination as Dest, BLUETOOTH_PAGE, CALENDAR_PAGE, FOCUS_PAGE, MAIL_PAGE,
+        MUSIC_PAGE, PERFORMANCE_PAGE, QUOTA_PAGE, TIME_ISLAND_PAGE, TODO_PAGE}, model::{Dock, ResidentDate}};
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for (dock, floating) in [(Dock::Top, false), (Dock::Bottom, false), (Dock::Left, false), (Dock::Right, false), (Dock::Top, true)] {
+        let frame = |h: &mut H, cursor: Option<Pos2>| {
+            let events = cursor.map(egui::Event::PointerMoved).into_iter().collect();
+            if dock.is_side() { side_frame_events(h, cursor, events); }
+            else { h.cursor = cursor; h.frame(events); }
+        };
+        for (destination, page) in [(Dest::Page(TIME_ISLAND_PAGE), TIME_ISLAND_PAGE),
+            (Dest::Page(CALENDAR_PAGE), CALENDAR_PAGE), (Dest::Page(MUSIC_PAGE), MUSIC_PAGE),
+            (Dest::Page(FOCUS_PAGE), FOCUS_PAGE), (Dest::Page(MAIL_PAGE), MAIL_PAGE),
+            (Dest::Page(PERFORMANCE_PAGE), PERFORMANCE_PAGE), (Dest::Quota("preview-0".into()), QUOTA_PAGE),
+            (Dest::Wireless("test-mouse".into()), BLUETOOTH_PAGE)]
+        {
+            let mut h = H::new();
+            h.app.settings.pet = false;
+            h.app.settings.dock = dock;
+            h.app.settings.floating = floating;
+            match page {
+                CALENDAR_PAGE => h.app.settings.resident_date = ResidentDate::Gregorian,
+                MUSIC_PAGE => h.media = crate::smtc::NowPlaying {
+                    title: "Test track".into(), source: "cloudmusic.exe".into(), playing: true,
+                    playback_type: crate::smtc::MediaKind::Music, ..Default::default()
+                },
+                FOCUS_PAGE => { h.app.pomo.running = true; h.app.pomo.remaining = 600.0; }
+                MAIL_PAGE => h.app.notification_bell_until = 30.0,
+                PERFORMANCE_PAGE => h.app.set_page_visible(PERFORMANCE_PAGE, true),
+                QUOTA_PAGE => h.quota_accounts(1),
+                BLUETOOTH_PAGE => h.bt.push(crate::bt::Device {
+                    id: "test-mouse".into(), name: "Test mouse".into(), battery: Some(72), ..Default::default()
+                }),
+                _ => {}
+            }
+            h.app.go(TODO_PAGE, 1.0);
+            for _ in 0..60 { frame(&mut h, None); }
+            let point = h.app.resident_hover_rect(&destination)
+                .unwrap_or_else(|| panic!("{dock:?}/{floating}: missing {destination:?}")).center();
+            for _ in 0..50 { frame(&mut h, Some(point)); }
+            assert!(h.app.open, "{dock:?}/{floating}: {destination:?} did not open");
+            assert_eq!(h.app.page(), page, "{dock:?}/{floating}: {destination:?}");
+            if page == QUOTA_PAGE { assert_eq!(h.app.quota.config.selected, "preview-0"); }
+            if page == BLUETOOTH_PAGE { assert_eq!(h.app.wireless_focus.as_deref(), Some("test-mouse")); }
+
+            h.app.go(TODO_PAGE, 1.0);
+            for _ in 0..20 {
+                frame(&mut h, None);
+                if !h.app.open { break; }
+            }
+            assert!(!h.app.open, "{dock:?}/{floating}: {destination:?} should close");
+            for _ in 0..50 { frame(&mut h, Some(point)); }
+            assert!(h.app.open, "{dock:?}/{floating}: {destination:?} did not reopen");
+            assert_eq!(h.app.page(), page, "{dock:?}/{floating}: {destination:?} reopened to the wrong page");
+        }
+    }
+}
+
+#[test]
 fn weather_chip_hides_without_data_or_when_the_page_is_hidden(){
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
     let mut h=H::new();h.app.settings.pet=false;
@@ -13045,8 +13104,9 @@ fn wide_resident_island_keeps_its_width_between_open_pages() {
         .fold(0, |bits, metric| bits | metric.bit());
     for _ in 0..30 { h.frame(vec![]); }
     assert!(h.app.resident.target.width > PW + 20.0);
-    h.app.go(BLUETOOTH_PAGE, 1.0);
+    h.app.show_page(BLUETOOTH_PAGE);
     h.hover(H::local(210.0, 18.0), 1.2);
+    assert_eq!(h.app.page(), BLUETOOTH_PAGE);
     let height = h.app.expanded_height();
     let width = h.app.current_width();
     assert!((width - PW).abs() < 1.0);
