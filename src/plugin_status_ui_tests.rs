@@ -159,6 +159,53 @@ function refresh({pinnedEntry}) {
     }
 }
 
+#[test]
+fn floating_pinned_canvas_hover_opens_page_after_pointer_crosses_the_bar() {
+    use crate::app::{ResidentDestination, MUSIC_PAGE};
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.floating = true;
+    h.app.settings.pet = false;
+    let id = "test.pinned-canvas-page";
+    let profile = crate::model::config_dir();
+    let package = profile.join(id);
+    fs::create_dir_all(&package).unwrap();
+    let manifest = package.join("plugin.json");
+    fs::write(&manifest, json!({
+        "id":id, "name":"Monitor", "author":"Test", "version":"1.0.0", "api":1,
+        "runtime":"js", "entry":"main.js", "cover":"cover.png", "owner":"status",
+        "capabilities":["status.page","status.canvas","island.pinned"],
+        "dataVersion":1, "permissions":{}, "settings":[]
+    }).to_string()).unwrap();
+    fs::write(package.join("cover.png"), include_bytes!("../spike/examples/payday/cover.png")).unwrap();
+    fs::write(package.join("main.js"), r##"
+function refresh() {
+    return {status:{state:"idle",label:"Monitor"},
+        pinned:{canvas:{width:58,nodes:[{circle:[10,10,6],fill:"#57E5AE"}]}}};
+}"##).unwrap();
+    h.app.plugins.install(&manifest).unwrap();
+    h.app.plugins.enable(id, true).unwrap();
+    let records = profile.join("local-plugins");
+    fs::write(records.join("island-pinned.json"), json!([id]).to_string()).unwrap();
+    h.app.plugins = crate::sdk_spike::local::LocalPlugins::open(records);
+    h.app.go(MUSIC_PAGE, 1.0);
+    let destination = ResidentDestination::Plugin { id: id.into(), view: None };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.app.resident_hover_rect(&destination).is_none() {
+        h.frame(vec![]);
+        assert!(Instant::now() < deadline, "monitor capsule did not appear");
+        std::thread::yield_now();
+    }
+    for _ in 0..45 { h.frame(vec![]); }
+    let target = h.app.resident_hover_rect(&destination).unwrap().center();
+    let approach = h.hit.left_center() + Vec2::X * 12.0;
+    assert!(!h.app.resident_hover_rect(&destination).unwrap().contains(approach));
+    h.cursor = Some(approach);
+    h.frame(vec![egui::Event::PointerMoved(approach)]);
+    h.hover(target, 0.6);
+    assert!(h.app.open && h.app.is_plugin_status_page(), "the first point on the bar must not steal the preview");
+}
+
 fn render_settings(h: &mut H, size: egui::Vec2, events: Vec<egui::Event>) -> egui::FullOutput {
     h.ctx.set_embed_viewports(false);
     h.t += 1.0 / 60.0;
