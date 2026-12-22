@@ -337,6 +337,16 @@ impl PinnedDisplay {
             .or(self.primary.as_ref()).unwrap_or(&PinnedPrimary::Page)
     }
 
+    pub(crate) fn permits_hover(&self, vertical: bool, view: Option<&(String, Option<String>)>) -> bool {
+        !self.preview && !self.masked && match (self.target(vertical), view) {
+            (PinnedPrimary::Page, None) => true,
+            (PinnedPrimary::View { view, item }, Some((expected_view, expected_item))) => {
+                view == expected_view && item == expected_item
+            }
+            _ => false,
+        }
+    }
+
     fn press_id(&self) -> eframe::egui::Id {
         eframe::egui::Id::new(("pinned-primary-press", &self.plugin))
     }
@@ -365,6 +375,24 @@ impl PinnedDisplay {
         let rect = card.rect(x - width / 2.0, y - height / 2.0, width, height)
             .intersect(card.painter.clip_rect());
         (self.target(vertical) != &PinnedPrimary::Page && rect.is_positive()).then_some(rect)
+    }
+
+    pub(crate) fn hover_entry(&self, card: &crate::paint::Card, x: f32, y: f32, width: f32, vertical: bool)
+        -> Option<(eframe::egui::Rect, crate::app::ResidentDestination)>
+    {
+        if !card.live || self.preview || self.masked || width <= 0.0 { return None; }
+        let (height, width, view) = match self.target(vertical) {
+            PinnedPrimary::Page if vertical => (crate::side_dock::PINNED_HEIGHT, width.min(self.side_width(crate::side_dock::SIDE_BAR_W)), None),
+            PinnedPrimary::Page => (self.content_height(false), width, None),
+            PinnedPrimary::View { view, item } => (
+                if vertical { crate::side_dock::PINNED_HEIGHT } else { self.content_height(false) },
+                width,
+                Some((view.clone(), item.clone())),
+            ),
+            PinnedPrimary::Action { .. } => return None,
+        };
+        let rect = card.rect(x - width / 2.0, y - height / 2.0, width, height);
+        Some((rect, crate::app::ResidentDestination::Plugin { id: self.plugin.clone(), view }))
     }
 
     fn interact(&self, card: &crate::paint::Card, x: f32, y: f32, width: f32, height: f32, vertical: bool)
@@ -870,6 +898,10 @@ mod tests {
         output["side_canvas"]["primary"] = side.clone();
         assert_eq!(target(&output, 0, false)?, parse(first.clone()));
         assert_eq!(target(&output, 1, true)?, parse(side));
+        let display = serde_json::from_value::<Pinned>(output.clone())?.display_slide(now, 0).0;
+        assert!(display.permits_hover(false, Some(&("tasks".into(), Some("today".into())))));
+        assert!(!display.permits_hover(true, None));
+        assert!(!display.permits_hover(true, Some(&("tasks".into(), Some("today".into())))));
         let mut state = PinnedState::default();
         let id = "example.targets";
         state.order.push(id.into());
@@ -883,6 +915,7 @@ mod tests {
         output["sensitive"] = json!(true);
         assert_eq!(target(&output, 0, false)?, PinnedPrimary::Page);
         assert_eq!(target(&output, 1, true)?, PinnedPrimary::Page);
+        assert!(!pin(&output)?.display_slide(now, 0).0.permits_hover(false, None));
         assert_eq!(target(&json!({"text":"旧插件"}), 0, false)?, PinnedPrimary::Page);
         Ok(())
     }

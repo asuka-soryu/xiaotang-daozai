@@ -71,7 +71,7 @@ fn text_y(h: &H, label: &str) -> f32 {
 }
 
 #[test]
-fn pinned_entry_click_temporarily_opens_its_view_on_every_dock() {
+fn pinned_entry_hover_and_click_temporarily_open_its_view_on_every_dock() {
     use crate::{app::{MUSIC_PAGE, PERFORMANCE_PAGE}, model::Dock, performance::{BarStyle, Metric}, sdk_spike::local::LocalPlugins};
     let _guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let mut h = H::new();
@@ -118,15 +118,18 @@ function refresh({pinnedEntry}) {
         let entry = h.app.pinned_entry_rects[0].1;
         let point = if dock.is_side() { entry.center_bottom()-Vec2::Y*2.0 }
                     else { entry.right_center()-Vec2::X*2.0 };
-        for _ in 0..40 {frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);}
-        assert!(!h.app.open && h.app.page == MUSIC_PAGE, "{dock:?} 悬停胶囊时保留音乐页");
-        for manually_switch in [false, true] {
-            for pressed in [true,false] {
-                frame(&mut h, Some(point), vec![egui::Event::PointerButton {
-                    pos:point, button:egui::PointerButton::Primary, pressed, modifiers:egui::Modifiers::NONE
-                }]);
+        for (hover, manually_switch) in [(true, false), (false, false), (true, true)] {
+            frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);
+            if hover {
+                for _ in 0..40 {frame(&mut h, Some(point), vec![]);}
+            } else {
+                for pressed in [true,false] {
+                    frame(&mut h, Some(point), vec![egui::Event::PointerButton {
+                        pos:point, button:egui::PointerButton::Primary, pressed, modifiers:egui::Modifiers::NONE
+                    }]);
+                }
             }
-            assert!(h.app.open && h.app.is_plugin_status_page(), "{dock:?} 点击应打开插件");
+            assert!(h.app.open && h.app.is_plugin_status_page(), "{dock:?}: hover={hover} should open the plugin");
             for _ in 0..70 {frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);}
             assert!(h.app.open, "{dock:?} 鼠标仍停在原胶囊时应能继续浏览");
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -146,7 +149,6 @@ function refresh({pinnedEntry}) {
             } else { MUSIC_PAGE };
             for _ in 0..90 {frame(&mut h, None, vec![egui::Event::PointerGone]);}
             assert!(!h.app.open && h.app.page == expected, "{dock:?} 收起后应回到用户选择的页面");
-            frame(&mut h, Some(point), vec![egui::Event::PointerMoved(point)]);
         }
         let other = if dock.is_side() {hit.center_top()+Vec2::Y*2.0}
                     else {hit.left_center()+Vec2::X*2.0};

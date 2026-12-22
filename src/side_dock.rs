@@ -5,7 +5,7 @@
 //! AI 额度竖排：环形额度一行一个，余额类图标在上、金额在下。
 //! 吉祥物和岛上歌词是横向内容，侧边停靠时不显示。
 
-use crate::app::{App, Env, Phase, BAR_H_MIN, BAR_W_MIN, PILL_GAP, PW};
+use crate::app::{App, Env, Phase, ResidentDestination, BAR_H_MIN, BAR_W_MIN, CALENDAR_PAGE, FOCUS_PAGE, MAIL_PAGE, MUSIC_PAGE, PILL_GAP, PW, TIME_ISLAND_PAGE};
 use crate::bar_layout::{self as bar, ResidentItem};
 use crate::model::{Dock, IslandShape, ResidentDate};
 use crate::paint::{self, Card, H};
@@ -164,6 +164,17 @@ impl App {
         for item in items {
             let h = item.height(self.settings.clock_seconds);
             let mid = y + h / 2.0;
+            let destination = match item {
+                SideItem::Clock => Some(TIME_ISLAND_PAGE),
+                SideItem::Date(_) if resident_day.is_some() => Some(CALENDAR_PAGE),
+                SideItem::Music => Some(MUSIC_PAGE),
+                SideItem::Focus => Some(FOCUS_PAGE),
+                SideItem::Bell => Some(MAIL_PAGE),
+                _ => None,
+            };
+            if let Some(page) = destination {
+                self.register_resident_hover(c, c.rect(cx - 16.0, y, 32.0, h), ResidentDestination::Page(page));
+            }
             match item {
                 SideItem::Clock => {
                     let text=self.settings.clock_text(&env.clock);
@@ -199,10 +210,14 @@ impl App {
                         display.draw_side(c, cx, mid, width, self.pinned_canvas_theme(),
                             self.plugins.pinned_name(&display.plugin),
                             self.plugins.navigation_icon(&display.plugin));
+                    let hover_entry = display.hover_entry(c, cx, mid, width, true);
                     self.pinned_frame.include(repaint_after, animating);
                     if let Some(primary) = click {
                         let id=display.plugin.clone();
                         self.click_pinned(c.ui.ctx(),&id,primary);
+                    }
+                    if let Some((rect, destination)) = hover_entry {
+                        self.register_resident_hover(c, rect, destination);
                     }
                 },
                 SideItem::Bell => {
