@@ -33,6 +33,7 @@ fn main() {
     println!("cargo:rerun-if-changed=app.rc");
     println!("cargo:rerun-if-changed=assets/daozai.ico");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=DAOZAI_TEST_BUILD");
     println!("cargo:rerun-if-env-changed=DAOZAI_BUNDLED_HALO");
     println!("cargo:rustc-check-cfg=cfg(daozai_bundled_halo)");
     println!("cargo:rerun-if-env-changed=DAOZAI_BUNDLED_CPU_PROBE");
@@ -41,6 +42,9 @@ fn main() {
         return;
     }
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    if env::var_os("DAOZAI_TEST_BUILD").is_some() {
+        println!("cargo:rustc-env=DAOZAI_TEST_BUILD=1");
+    }
     if env::var_os("CARGO_FEATURE_SDK_JS").is_some() {
         println!("cargo:rerun-if-changed=vendor/xiaotang-xmas");
         let status = Command::new("powershell.exe")
@@ -67,12 +71,12 @@ fn main() {
         println!("cargo:warning=rc.exe 未找到，跳过图标资源");
         return;
     };
-    let status = Command::new(&rc)
-        .arg("/nologo")
-        .arg("/fo")
-        .arg(&out)
-        .arg("app.rc")
-        .status();
+    let mut command = Command::new(&rc);
+    command.arg("/nologo").arg("/fo").arg(&out);
+    if env::var_os("DAOZAI_TEST_BUILD").is_some() {
+        command.arg("/d").arg("TEST_BUILD");
+    }
+    let status = command.arg("app.rc").status();
     if !status.map(|s| s.success()).unwrap_or(false) {
         println!("cargo:warning=rc.exe 编译 app.rc 失败");
         return;

@@ -13,10 +13,17 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
+#ifdef TEST_BUILD
+            VALUE "FileDescription", "灵屿（测试版）"
+            VALUE "InternalName", "LumiIsle-Test"
+            VALUE "OriginalFilename", "LumiIsle-Test.exe"
+            VALUE "ProductName", "灵屿 LumiIsle（测试版）"
+#else
             VALUE "FileDescription", "灵屿"
             VALUE "InternalName", "LumiIsle"
             VALUE "OriginalFilename", "LumiIsle.exe"
             VALUE "ProductName", "灵屿 LumiIsle"
+#endif
             VALUE "ProductVersion", "0.9.10"
             VALUE "FileVersion", "0.9.10"
         END

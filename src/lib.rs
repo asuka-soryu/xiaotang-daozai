@@ -23,6 +23,20 @@ mod plugin_notice_ui;
 mod codex_live_ui;
 pub mod poll_clock;
 pub mod resources;
+pub const BUILD_IS_TEST: bool = option_env!("DAOZAI_TEST_BUILD").is_some();
+
+pub fn app_name_zh() -> &'static str {
+    if BUILD_IS_TEST { "灵屿（测试版）" } else { "灵屿" }
+}
+
+pub fn app_name_en() -> &'static str {
+    if BUILD_IS_TEST { "LumiIsle (Test Build)" } else { "LumiIsle" }
+}
+
+pub fn app_name_display() -> &'static str {
+    if locale::is_english() { app_name_en() } else { app_name_zh() }
+}
+
 pub mod anim;
 pub mod oled_shift;
 pub mod app;

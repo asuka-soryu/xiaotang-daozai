@@ -116,6 +116,9 @@ pub fn config_dir() -> PathBuf {
     if let Ok(root) = std::env::var("DAOZAI_DATA_DIR") {
         return PathBuf::from(root);
     }
+    if crate::BUILD_IS_TEST {
+        return env_dir("LOCALAPPDATA").join("LumiIsle-Test").join("Data");
+    }
     static PROFILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     PROFILE.get_or_init(|| lumiisle_profile(env_dir("APPDATA"), env_dir("LOCALAPPDATA"))).clone()
 }

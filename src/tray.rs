@@ -52,11 +52,17 @@ const CMD_SETTINGS:u32=6;
 const TIMER_MENU: usize = 12;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const RUN_VALUE: PCWSTR = w!("LumiIsle");
 const STARTUP_APPROVED_RUN: PCWSTR =
     w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
 const RUN_COMMAND_MAX: usize = 260;
-const MUTEX_NAME: PCWSTR = w!("Local\\LumiIsle.SingleInstance");
+
+fn test_scoped_name(formal: &'static str, test: &'static str) -> Vec<u16> {
+    wide(if crate::BUILD_IS_TEST { test } else { formal })
+}
+
+fn startup_value() -> Vec<u16> {
+    test_scoped_name("LumiIsle", "LumiIsle-Test")
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct State {
@@ -232,11 +238,13 @@ fn menu_items(menu: HMENU) -> Vec<(String, bool, bool)> {
 
 fn about() {
     let text = wide(&crate::tr!(
-        "灵屿 {version}\n\nWindows 桌面灵动岛小助手\n退出请右键托盘图标，选择「退出」。",
-        "LumiIsle {version}\n\nA desktop island for Windows.\nTo quit, right-click the tray icon and select Quit.";
+        "{name} {version}\n\nWindows 桌面灵动岛小助手\n退出请右键托盘图标，选择「退出」。",
+        "{name} {version}\n\nA desktop island for Windows.\nTo quit, right-click the tray icon and select Quit.";
+        name=crate::app_name_display(),
         version=env!("CARGO_PKG_VERSION")
     ));
-    let title = wide(crate::tr!("关于灵屿", "About LumiIsle"));
+    let title_text = crate::tr!("关于{}", "About {}"; crate::app_name_display());
+    let title = wide(&title_text);
     unsafe {
         MessageBoxW(
             None,
@@ -403,7 +411,8 @@ impl Tray {
                     return;
                 };
                 let hinst = HINSTANCE(module.0);
-                let class = w!("LumiIsleTray");
+                let class_name = test_scoped_name("LumiIsleTray", "LumiIsleTray-Test");
+                let class = PCWSTR(class_name.as_ptr());
                 let wc = WNDCLASSW {
                     style: WNDCLASS_STYLES(0),
                     lpfnWndProc: Some(wndproc),
@@ -420,7 +429,7 @@ impl Tray {
                 let hwnd = match CreateWindowExW(
                     WS_EX_TOOLWINDOW,
                     class,
-                    w!("灵屿托盘"),
+                    PCWSTR(wide(crate::app_name_display()).as_ptr()),
                     WS_POPUP,
                     0,
                     0,
@@ -530,8 +539,9 @@ pub fn play_health_sound() {
 
 /// 单实例：已有灵屿实例时返回 false。
 pub fn single_instance() -> bool {
+    let mutex_name = test_scoped_name("Local\\LumiIsle.SingleInstance", "Local\\LumiIsle-Test.SingleInstance");
     unsafe {
-        match CreateMutexW(None, false, MUTEX_NAME) {
+        match CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr())) {
             Ok(handle) => {
                 if GetLastError() == ERROR_ALREADY_EXISTS {
                     let _ = CloseHandle(handle);
@@ -566,10 +576,11 @@ fn run_key(user: HKEY) -> Option<HKEY> {
 }
 
 fn registered_autostart_path(user: HKEY) -> Option<std::path::PathBuf> {
+    let value_name = startup_value();
     let mut value = [0u16; RUN_COMMAND_MAX + 1];
     let mut size = std::mem::size_of_val(&value) as u32;
     unsafe {
-        RegGetValueW(user, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None,
+        RegGetValueW(user, RUN_KEY, PCWSTR(value_name.as_ptr()), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None,
             Some(value.as_mut_ptr().cast()), Some(&mut size)).ok().ok()?;
     }
     let length = value.iter().position(|&unit| unit == 0)?;
@@ -585,11 +596,12 @@ fn registered_autostart_path(user: HKEY) -> Option<std::path::PathBuf> {
 
 fn autostart_status_for(user: HKEY) -> AutostartState {
     let Some(path) = registered_autostart_path(user) else { return AutostartState::Off };
+    let value_name = startup_value();
     let mut approval = [0u8; 12];
     let mut size = approval.len() as u32;
     // Windows 单独保存启动应用的启用状态。仅识别已知禁用值，交由系统设置修改。
     let rc = unsafe {
-        RegGetValueW(user, STARTUP_APPROVED_RUN, RUN_VALUE, RRF_RT_REG_BINARY, None,
+        RegGetValueW(user, STARTUP_APPROVED_RUN, PCWSTR(value_name.as_ptr()), RRF_RT_REG_BINARY, None,
             Some(approval.as_mut_ptr().cast()), Some(&mut size))
     };
     if rc.0 == 0 && size == 12 && matches!(approval[..4], [3 | 7, 0, 0, 0]) {
@@ -610,6 +622,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 }
 
 fn set_autostart_for(user: HKEY, on: bool) -> Result<(), String> {
+    let value_name = startup_value();
     unsafe {
         if on {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -623,7 +636,7 @@ fn set_autostart_for(user: HKEY, on: bool) -> Result<(), String> {
             }
             let bytes = std::slice::from_raw_parts(utf16.as_ptr() as *const u8, utf16.len() * 2);
             let key = run_key(user).ok_or_else(|| crate::tr!("无法打开 Windows 启动项", "Could not access Windows startup entries").to_string())?;
-            let rc = RegSetValueExW(key, RUN_VALUE, 0, REG_SZ, Some(bytes));
+            let rc = RegSetValueExW(key, PCWSTR(value_name.as_ptr()), 0, REG_SZ, Some(bytes));
             let _ = RegCloseKey(key);
             if rc.0 != 0 {
                 return Err(crate::tr!("无法登记 Windows 启动项（{}）", "Could not register the Windows startup entry ({})"; rc.0));
@@ -632,7 +645,7 @@ fn set_autostart_for(user: HKEY, on: bool) -> Result<(), String> {
             let mut key = HKEY::default();
             let mut rc = RegOpenKeyExW(user, RUN_KEY, 0, KEY_SET_VALUE, &mut key);
             if rc.0 == 0 {
-                rc = RegDeleteValueW(key, RUN_VALUE);
+                rc = RegDeleteValueW(key, PCWSTR(value_name.as_ptr()));
                 let _ = RegCloseKey(key);
             }
             if rc.0 != 0 && rc != ERROR_FILE_NOT_FOUND {
@@ -666,6 +679,8 @@ mod tests {
         let user = create(HKEY_CURRENT_USER, name);
         let run = create(user, RUN_KEY);
         let approval = create(user, STARTUP_APPROVED_RUN);
+        let startup = startup_value();
+        let startup = PCWSTR(startup.as_ptr());
         let result = std::panic::catch_unwind(|| {
             assert_eq!(autostart_status_for(user), AutostartState::Off);
             set_autostart_for(user, true).unwrap();
@@ -676,7 +691,7 @@ mod tests {
             let old_bytes = unsafe {
                 std::slice::from_raw_parts(old_command.as_ptr().cast(), old_command.len() * 2)
             };
-            unsafe { RegSetValueExW(run, RUN_VALUE, 0, REG_SZ, Some(old_bytes)).ok().unwrap() };
+            unsafe { RegSetValueExW(run, startup, 0, REG_SZ, Some(old_bytes)).ok().unwrap() };
             assert_eq!(autostart_status_for(user), AutostartState::Off);
             set_autostart_for(user, true).unwrap();
             assert_eq!(registered_autostart_path(user).unwrap(), exe);
@@ -684,7 +699,7 @@ mod tests {
             let set_approval = |state| {
                 let mut data = [0u8; 12];
                 data[0] = state;
-                unsafe { RegSetValueExW(approval, RUN_VALUE, 0, REG_BINARY, Some(&data)).ok().unwrap() };
+                unsafe { RegSetValueExW(approval, startup, 0, REG_BINARY, Some(&data)).ok().unwrap() };
             };
             for disabled in [3, 7] {
                 set_approval(disabled);
@@ -795,8 +810,10 @@ fn request_existing_window(hwnd:HWND,calendar:bool)->bool {unsafe{
 }}
 
 pub fn activate_existing(calendar:bool)->bool {unsafe{
-    let Ok(tray)=FindWindowW(w!("LumiIsleTray"),PCWSTR::null()) else{return false;};
-    let Ok(window)=FindWindowW(PCWSTR::null(),w!("灵屿")) else{return false;};
+    let tray_name=test_scoped_name("LumiIsleTray","LumiIsleTray-Test");
+    let title=wide(crate::app_name_display());
+    let Ok(tray)=FindWindowW(PCWSTR(tray_name.as_ptr()),PCWSTR::null()) else{return false;};
+    let Ok(window)=FindWindowW(PCWSTR::null(),PCWSTR(title.as_ptr())) else{return false;};
     let(mut tray_pid,mut window_pid)=(0,0);
     GetWindowThreadProcessId(tray,Some(&mut tray_pid));
     GetWindowThreadProcessId(window,Some(&mut window_pid));
