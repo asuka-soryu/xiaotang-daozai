@@ -358,6 +358,7 @@ fn game_window_hint(class: &str, exe: &str) -> Option<bool> {
 
 struct FullscreenWindow {
     foreground: Foreground,
+    image_path: Option<Arc<str>>,
     game_hint: Option<bool>,
     exclusive: Option<(Instant, bool)>,
 }
@@ -369,7 +370,8 @@ impl FullscreenWindow {
         let path = process_image_path(foreground.pid);
         let exe = path.as_deref().and_then(|p| std::path::Path::new(p).file_name())
             .and_then(|name| name.to_str()).unwrap_or_default();
-        Self { foreground, game_hint: game_window_hint(&String::from_utf16_lossy(&class[..len]), exe), exclusive: None }
+        let game_hint = game_window_hint(&String::from_utf16_lossy(&class[..len]), exe);
+        Self { foreground, image_path: path.map(Arc::from), game_hint, exclusive: None }
     }
 
     fn is_game(&mut self) -> bool {
@@ -398,12 +400,12 @@ pub fn fullscreen(foreground_changed: bool) -> Option<crate::display_layout::Ful
     static TRACKER: Mutex<Tracker> = Mutex::new(Tracker { last: None, sample: None });
     let mut tracker = TRACKER.lock().unwrap_or_else(|e| e.into_inner());
     if !foreground_changed {
-        if let Some((at, activity)) = tracker.sample {
-            if at.elapsed() < Duration::from_millis(90) { return activity; }
+        if let Some((at, activity)) = &tracker.sample {
+            if at.elapsed() < Duration::from_millis(90) { return activity.clone(); }
         }
     }
     let activity = unsafe { fullscreen_for_window(GetForegroundWindow(), &mut tracker.last) };
-    tracker.sample = Some((Instant::now(), activity));
+    tracker.sample = Some((Instant::now(), activity.clone()));
     activity
 }
 
@@ -420,7 +422,9 @@ unsafe fn fullscreen_for_window(hwnd: HWND, last: &mut Option<FullscreenWindow>)
         if now != Some(owner) {
             let monitor = covering_monitor(HWND(owner.hwnd as *mut _));
             if keeps_fullscreen(owner, monitor.is_some(), now) {
-                return monitor.map(|monitor| Fullscreen { monitor, game: previous.last_game_state() });
+                return monitor.map(|monitor| Fullscreen {
+                    monitor, game: previous.last_game_state(), image_path: previous.image_path.clone(),
+                });
             }
         }
     }
@@ -428,7 +432,7 @@ unsafe fn fullscreen_for_window(hwnd: HWND, last: &mut Option<FullscreenWindow>)
         if let Some(monitor) = covering_monitor(hwnd) {
             if last.as_ref().is_some_and(|w| w.foreground != info) { *last = None; }
             let window = last.get_or_insert_with(|| FullscreenWindow::new(hwnd, info));
-            return Some(Fullscreen { monitor, game: window.is_game() });
+            return Some(Fullscreen { monitor, game: window.is_game(), image_path: window.image_path.clone() });
         }
     }
     *last = None;
