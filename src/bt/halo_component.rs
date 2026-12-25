@@ -52,6 +52,9 @@ pub(crate) struct Status {
     pub installed: bool,
     pub verified_install: Option<Option<ComponentVersion>>,
     pub error: Option<String>,
+    pub rollback: bool,
+    pub has_cache: bool,
+    pub preview: bool,
     pub update_message: Option<&'static str>,
 }
 
@@ -103,6 +106,10 @@ impl Component {
             installed: state.active.is_some(),
             verified_install: state.verified_install,
             error: state.error.clone(),
+            // 灵屿采用随程序内置的组件，不提供独立卸载或回退入口。
+            rollback: false,
+            has_cache: false,
+            preview: false,
             update_message: state.update_result.map(|result| match result {
                 UpdateResult::Current => crate::tr!("已是最新版", "Already up to date"),
                 UpdateResult::Updated => crate::tr!("组件已更新", "Component updated"),
@@ -158,6 +165,12 @@ impl Component {
     pub(crate) fn retry(&self, wake: impl FnOnce() + Send + 'static) {
         self.begin(true, false, wake);
     }
+
+    pub(crate) fn uninstall(&self) -> Result<(), String> {
+        Err("灵屿的无线电量组件随程序内置，不能单独卸载".into())
+    }
+
+    pub(crate) fn rollback(&self, _wake: impl FnOnce() + Send + 'static) {}
 
     fn cache_directory(&self) -> PathBuf {
         if bundled_asset().is_some() {

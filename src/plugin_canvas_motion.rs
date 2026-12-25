@@ -45,6 +45,8 @@ pub(crate) struct LiveOptions {
 pub(crate) struct LiveResult {
     pub timed_out: bool,
     pub hit: Option<Hit>,
+    pub reorder: Option<super::reorder::Reorder>,
+    pub dragging: bool,
     pub scroll_area: Option<Rect>,
     pub popover_area: Option<Rect>,
     pub repaint_after: Option<Duration>,
@@ -64,6 +66,7 @@ struct LiveState {
     before: Option<(f64, Arc<Canvas>)>,
     current: Option<Arc<Canvas>>,
     visible_frame: Option<Arc<Canvas>>,
+    visible_revision: Option<u64>,
     transition_frame: Option<Arc<Canvas>>,
     rolls: BTreeMap<u64, Roll>,
     bursts: BTreeMap<u64, f64>,
@@ -139,12 +142,15 @@ pub(crate) fn draw_live_with_pet(
         // not restart an in-flight transition.
         let pinned_changed = options.pinned_elapsed.is_some()
             && state.current.as_ref().is_some_and(|old| old != &evaluated);
+        let reordered_preview = state.input.reorder.was_previewing()
+            .then(|| state.visible_frame.clone()).flatten();
         if pinned_changed || state.revision != Some(options.revision) {
             state.before = state
-                .transition_frame
-                .take()
+                .transition_frame.take()
+                .or(reordered_preview)
                 .or_else(|| state.current.clone())
                 .map(|old| (time, old));
+            state.input.reorder = Default::default();
             state.revision = Some(options.revision);
         }
         state.current = Some(Arc::clone(&evaluated));
@@ -185,14 +191,22 @@ pub(crate) fn draw_live_with_pet(
         } else {
             None
         };
-        state.visible_frame = Some(Arc::clone(&prepared));
         result.timed_out = draw_static(c, id, &prepared, area, theme, &mut pets, image);
         if !result.timed_out {
-            if let Some(tip) = tip {
-                tip.draw(&input);
-            }
+            state.visible_frame = Some(Arc::clone(&prepared));
+            state.visible_revision = Some(options.revision);
+            if let Some(tip) = tip { tip.draw(&input); }
         } else {
-            result.hit = None;
+            if state.visible_revision != Some(options.revision) {
+                result.reorder = None;
+                result.hit = None;
+            } else if result.hit.is_some() {
+                let visible_hit = state.visible_frame.as_ref().and_then(|frame| {
+                    ctx.input(|state| state.pointer.interact_pos())
+                        .and_then(|p| InputState::hit_at(&input, &frame.nodes, p))
+                });
+                if result.hit != visible_hit { result.hit = None; }
+            }
         }
         if result.animating {
             result.schedule(options.interaction_interval);
@@ -205,6 +219,7 @@ pub(crate) fn draw_live_with_pet(
             result.animating |= delay <= Duration::from_nanos(33_333_334);
         }
     } else {
+        state.input.reorder = Default::default();
         result.timed_out = draw_static(
             c,
             id,

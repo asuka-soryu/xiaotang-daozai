@@ -21,14 +21,29 @@ fn message(directory: &Path, title: &str, details: &str) -> String {
     }
 }
 
+#[cfg(any(windows, test))]
+fn wait_for_dialog(timeout: std::time::Duration, show: impl FnOnce() + Send + 'static) -> bool {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new().name("lumiisle-error-dialog".into()).spawn(move || {
+        show();
+        let _ = tx.send(());
+    }).is_ok() && rx.recv_timeout(timeout).is_ok()
+}
+
 pub fn report(title: &str, details: &str) {
     let text = message(&daozai::model::config_dir().join("diagnostics"), title, details);
     #[cfg(windows)]
     {
         use windows::core::{w, PCWSTR};
-        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
         let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-        unsafe { MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("灵屿"), MB_OK | MB_ICONERROR); }
+        if std::thread::panicking() && std::thread::current().name() == Some("main") {
+            wait_for_dialog(std::time::Duration::from_secs(30), move || unsafe {
+                MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("灵屿"), MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+            });
+        } else {
+            unsafe { MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("灵屿"), MB_OK | MB_ICONERROR); }
+        }
     }
     #[cfg(not(windows))]
     eprintln!("{text}");
@@ -86,18 +101,24 @@ pub fn spawn_replacement_with_args(args: &[&str]) -> bool {
 fn relaunch_after_failure(reason: &str) -> bool {
     let uptime = STARTED.get().map(|at| at.elapsed()).unwrap_or_default();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
-    let path = diagnostics_dir().join("auto-restart.log");
+    restart_and_record(&diagnostics_dir(), reason, now, uptime, spawn_replacement)
+}
+
+fn restart_and_record(directory: &Path, reason: &str, now: u64, uptime: std::time::Duration, spawn: impl FnOnce() -> bool) -> bool {
+    let path = directory.join("auto-restart.log");
     let history = std::fs::read_to_string(&path).unwrap_or_default();
     if !restart_allowed(&history, now, uptime) { return false; }
     // 只保留最近 20 条，避免常驻程序无限累积。
     let mut lines: Vec<&str> = history.lines().collect();
     if lines.len() > 19 { lines.drain(..lines.len() - 19); }
     let reason: String = reason.chars().filter(|c| !c.is_control()).take(160).collect();
-    let entry = format!("{now} 运行 {} 秒后{reason}，已自动重启", uptime.as_secs());
+    let started = spawn();
+    let status = if started { "已自动重启" } else { "自动重启失败" };
+    let entry = format!("{now} 运行 {} 秒后{reason}，{status}", uptime.as_secs());
     lines.push(&entry);
-    let _ = std::fs::create_dir_all(diagnostics_dir());
+    let _ = std::fs::create_dir_all(directory);
     let _ = std::fs::write(&path, lines.join("\n") + "\n");
-    spawn_replacement()
+    started
 }
 
 /// 兼容渲染为换显卡或换后端主动重启：记进自动重启记录，诊断里能看到原因。
@@ -245,9 +266,9 @@ pub fn install() {
         let message = info.payload_as_str().unwrap_or_default();
         let graphics = GRAPHICS.get().map(String::as_str).unwrap_or_default();
         let mut details = panic_details(&location, message, graphics, std::backtrace::Backtrace::force_capture());
-        // DX12 内存耗尽：下次启动改用 Vulkan，避免重启后再涨一次。
+        // DX12 内存耗尽：标记下次启动回退，避免重启后再涨一次。
         if wgpu_out_of_memory(&location, message) && daozai::renderer::request_backend_fallback("图形内存耗尽") {
-            details.push_str("\n判断：Direct3D 12 内存耗尽，下次启动改用 Vulkan。\n");
+            details.push_str("\n判断：Direct3D 12 内存耗尽，已标记下次启动时切换渲染方式。\n");
         }
         // 主线程出错会让整个灵屿退出：记下原因后直接自动重启，不弹窗打断。后台线程出错不影响主界面，仍按原样提示。
         if std::thread::current().name() == Some("main") && relaunch_after_failure("程序异常") {
@@ -264,6 +285,25 @@ mod tests {
 
     fn directory(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!("daozai-diagnostics-{}-{name}", std::process::id()))
+    }
+
+    #[test]
+    fn fatal_dialog_runs_off_the_crashing_thread_and_waits_for_confirmation() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let caller = std::thread::current().id();
+        assert!(wait_for_dialog(std::time::Duration::from_secs(3), move || {
+            let _ = tx.send(std::thread::current().id());
+        }));
+        assert_ne!(rx.try_recv().unwrap(), caller);
+    }
+
+    #[test]
+    fn unresponsive_fatal_dialog_cannot_prevent_exit() {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        assert!(!wait_for_dialog(std::time::Duration::from_millis(30), move || {
+            let _ = rx.recv_timeout(std::time::Duration::from_secs(3));
+        }));
+        drop(tx);
     }
 
     #[test]
@@ -321,6 +361,20 @@ mod tests {
         assert!(!std::fs::read_to_string(&path).unwrap().contains("OpenGL"));
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
+    fn restart_log_reflects_process_creation() {
+        let dir = directory("restart");
+        let log = dir.join("auto-restart.log");
+        let attempt = |started| restart_and_record(&dir, "程序异常", 10_000, std::time::Duration::from_secs(60), || started);
+        assert!(!attempt(false));
+        let failed = std::fs::read_to_string(&log).unwrap();
+        assert!(failed.contains("自动重启失败") && !failed.contains("已自动重启"));
+        assert!(attempt(true));
+        assert!(std::fs::read_to_string(&log).unwrap().lines().last().unwrap().contains("已自动重启"));
+        std::fs::remove_file(log).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
 
     #[test]
